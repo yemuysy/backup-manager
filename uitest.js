@@ -8,7 +8,7 @@
  report.height=window.innerHeight
  report.overflow=document.querySelector('main').scrollWidth-report.width
  report.tiles=document.querySelectorAll('.quick button').length
- for(let k of ['win','sftp','wsl','compose','export']){
+ for(let k of (report.tiles===4?['win','sftp','wsl','compose','export']:['win','sftp','compose'])){
  await click(`[data-do=new][data-id="${k}"]`)
  document.querySelector('#name').value='临时任务'
  document.querySelector('#name').dispatchEvent(new Event('input',{bubbles:true}))

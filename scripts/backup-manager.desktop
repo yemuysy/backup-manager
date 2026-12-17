@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Backup Manager
+Name[zh_CN]=备份管理器
+Comment=Back up and restore local and remote files
+Icon=backup-manager
+Exec=/opt/BackupManager/backup-manager
+Terminal=false
+Categories=Utility;Archiving;

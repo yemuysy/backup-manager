@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+ <key>CFBundleIdentifier</key><string>local.yemu.backupmanager</string>
+ <key>CFBundleName</key><string>Backup Manager</string>
+ <key>CFBundleExecutable</key><string>backup-manager</string>
+ <key>CFBundleIconFile</key><string>BackupManager</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+ <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+ <key>CFBundleVersion</key><string>@VERSION@</string>
+ <key>NSHighResolutionCapable</key><true/>
+ <key>NSDocumentsFolderUsageDescription</key><string>Read the folders you choose for backup and restore.</string>
+ <key>NSDesktopFolderUsageDescription</key><string>Save your offline recovery files in the Desktop recovery folder.</string>
+ <key>NSLocalNetworkUsageDescription</key><string>Connect to your selected SFTP host on the local network.</string>
+</dict></plist>

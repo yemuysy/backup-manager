@@ -1,76 +1,111 @@
 #!/usr/bin/env bash
-# Run from a Linux x64 checkout. Outputs are written only after a successful build.
+# Build on the actual target OS. No cross-platform path translation in the app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tag=${1:-preview-local}
-if [[ ! $tag =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9][a-zA-Z0-9.-]*)?|preview-[a-zA-Z0-9-]+)$ ]]; then
-  echo 'Expected vX.Y.Z, vX.Y.Z-suffix or preview-name' >&2
-  exit 2
-fi
-if [[ -e release ]]; then echo 'Move the previous release/ before building again' >&2; exit 2; fi
+[[ $tag =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9][a-zA-Z0-9.-]*)?|preview-[a-zA-Z0-9-]+)$ ]] || exit 2
+version=$(awk -F'"' '/^version/ {print $2;exit}' Cargo.toml)
+if [[ $tag == v* && ${tag%%-*} != v"$version" ]];then echo 'Package version does not match tag' >&2;exit 2;fi
+if [[ -e release ]];then echo 'Move the previous release/ first' >&2;exit 2;fi
+case "$(uname -s)" in Linux) os=linux;; Darwin) os=darwin;; MINGW*|MSYS*) os=windows;; *) exit 2;;esac
+case "$(uname -m)" in x86_64|amd64) arch=amd64;; arm64|aarch64) arch=arm64;; *) exit 2;;esac
+ext=''
+if [[ $os == windows ]];then ext=.exe;fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+out="$PWD/release"
 app="$tmp/BackupManager"
-out="$tmp/packages"
-mkdir -p "$app/bin" "$app/Senders" "$out"
-restic=0.20.0
-fetch() {
-  local file="restic_${restic}_$1"
-  if [[ -n "${RESTIC_CACHE:-}" ]]; then
+bin="$app/bin"
+mkdir -p "$out" "$bin" "$tmp/sender"
+sha() {
+  if command -v sha256sum >/dev/null;then sha256sum "$@";else shasum -a 256 "$@";fi
+}
+fetch(){
+  local file="restic_0.20.0_$1"
+  if [[ -n "${RESTIC_CACHE:-}" ]];then
     cp "$RESTIC_CACHE/$file" "$tmp/$file"
   else
-    curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://github.com/restic/restic/releases/download/v$restic/$file" -o "$tmp/$file"
+    curl --proto '=https' --proto-redir '=https' --retry 4 -fsSL "https://github.com/restic/restic/releases/download/v0.20.0/$file" -o "$tmp/$file"
   fi
-  echo "$2  $tmp/$file" | sha256sum -c -
+  echo "$2  $tmp/$file" | sha -c -
+  if [[ $file == *.zip ]];then unzip -p "$tmp/$file" '*.exe' > "$bin/$3";else bzip2 -dc "$tmp/$file" > "$bin/$3";fi
+  chmod +x "$bin/$3"
 }
-fetch linux_amd64.bz2 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
-fetch windows_amd64.zip bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe
-bzip2 -dc "$tmp/restic_${restic}_linux_amd64.bz2" > "$app/bin/restic-linux"
-unzip -p "$tmp/restic_${restic}_windows_amd64.zip" '*.exe' > "$app/bin/restic.exe"
-chmod 755 "$app/bin/restic-linux"
-echo "c109579d3a1a4d26094bef5400ac5645fceb1043414c05f51b8fb48272001c72  $app/bin/restic-linux" | sha256sum -c -
-echo "2683eb2b061f11568b9132ac0242f183ba4b3a0ed7630f1186a57e889c82a0e2  $app/bin/restic.exe" | sha256sum -c -
-cp scripts/RESTIC-LICENSE.txt engine.sh "$app/bin/"
-cp README.md 局域网备份指南.md 备份任务配置示例.md 备份管理器使用与恢复说明.md "$app/"
-cp transfer/NOTICES.txt 局域网备份指南.md "$app/Senders/"
-
-(
-  cd transfer
-  go mod verify
-  go vet ./...
-  for osarch in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
-    os=${osarch%/*}
-    arch=${osarch#*/}
-    name="backup-transfer-$os-$arch"
-    file=$name
-    if [[ $os == windows ]]; then file+=.exe; fi
-    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -mod=readonly -trimpath -ldflags='-s -w' -o "$app/Senders/$file" .
-    chmod +x "$app/Senders/$file"
-    if [[ $os == windows ]]; then
-      cp "$app/Senders/$file" "$app/bin/backup-transfer.exe"
-      (cd "$app/Senders" && zip -q "$out/$name-$tag.zip" "$file" NOTICES.txt 局域网备份指南.md)
-    else
-      tar -czf "$out/$name-$tag.tar.gz" -C "$app/Senders" "$file" NOTICES.txt 局域网备份指南.md
-    fi
-  done
-  TEST_EXE="$app/Senders/backup-transfer-linux-amd64" TEST_RESTIC="$app/bin/restic-linux" go test -mod=readonly -count=1 -timeout 120s ./...
-)
-(cd "$app/Senders" && sha256sum backup-transfer-* > SHA256SUMS.txt)
-bash -n engine.sh
+case "$os-$arch" in
+ windows-amd64)
+   fetch windows_amd64.zip bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe restic.exe
+   fetch linux_amd64.bz2 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7 restic-linux
+   cp engine.sh "$bin/";;
+ darwin-arm64) fetch darwin_arm64.bz2 0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7 restic;;
+ darwin-amd64) fetch darwin_amd64.bz2 21f0070ef2bc6f3da2e33c070628e3e026e5237ba5fcddb1f9e0e8cabdd809d5 restic;;
+ linux-amd64) fetch linux_amd64.bz2 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7 restic;;
+ linux-arm64) fetch linux_arm64.bz2 1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef restic;;
+ *) exit 2;;
+esac
+"$bin/restic$ext" version
+cp scripts/RESTIC-LICENSE.txt "$bin/"
+cp README*.md "$app/"
+cp -r docs "$app/"
 node --check ui/main.js
-cargo build --locked --release --target x86_64-pc-windows-gnu
-target="${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release"
-cp "$target/backup-manager.exe" "$app/BackupManager.exe"
-cp "$target/WebView2Loader.dll" "$app/"
-makensis -V2 "-DTAG=$tag" "-DSOURCE=$app" "-DOUTPUT=$out/BackupManager-$tag-Setup-x64.exe" scripts/windows.nsi
-test -s "$out/BackupManager-$tag-Setup-x64.exe"
-(cd "$tmp" && zip -qr "$out/BackupManager-$tag-windows-x64.zip" BackupManager)
-(
-  cd "$out"
-  for f in *.zip; do unzip -tq "$f"; done
-  for f in *.tar.gz; do tar -tzf "$f" >/dev/null; done
-  sha256sum *.exe *.zip *.tar.gz > SHA256SUMS.txt
-  sha256sum -c SHA256SUMS.txt
-)
-mkdir release
-cp "$out/"* release/
+bash -n engine.sh
+cargo test --workspace --locked --release
+cargo build --workspace --locked --release --features qa
+build="${CARGO_TARGET_DIR:-target}/release"
+cp "$build/backup-transfer$ext" "$bin/"
+qa="$tmp/tests"
+mkdir -p "$qa"
+cp -r "$bin" "$qa/"
+cp "$build/backup-manager$ext" "$qa/"
+if [[ -f $build/WebView2Loader.dll ]];then cp "$build/WebView2Loader.dll" "$qa/";cp "$build/WebView2Loader.dll" "$app/";fi
+"$qa/backup-manager$ext" --test-local || { cat "$qa/test-local.txt";exit 1; }
+grep -F 'Ok(())' "$qa/test-local.txt"
+if [[ $os == linux ]];then
+  timeout 80 xvfb-run -a "$qa/backup-manager" --ui-test
+  node -e 'let r=require(process.argv[1]); if(r.exception||r.tiles!==3||!r.compose||!r.sftp||r.overflow) throw Error(JSON.stringify(r)); console.log(r)' "$qa/ui-result.json"
+fi
+cargo build --workspace --locked --release
+cp "$build/backup-transfer$ext" "$tmp/sender/backup-transfer-$os-$arch$ext"
+cp docs/network*.md "$tmp/sender/"
+if [[ $os == windows ]];then
+  cp "$build/backup-manager.exe" "$app/BackupManager.exe"
+  nsis="/c/Program Files (x86)/NSIS/makensis.exe"
+  "$nsis" -V2 "-DTAG=$tag" "-DSOURCE=$(cygpath -m "$app")" "-DOUTPUT=$(cygpath -m "$out")/BackupManager-$tag-Setup-x64.exe" scripts/windows.nsi
+  (cd "$tmp" && 7z a -tzip "$out/BackupManager-$tag-windows-x64.zip" BackupManager)
+  (cd "$tmp/sender" && 7z a -tzip "$out/backup-transfer-windows-amd64-$tag.zip" ./*)
+else
+  tar -czf "$out/backup-transfer-$os-$arch-$tag.tar.gz" -C "$tmp/sender" .
+  if [[ $os == darwin ]];then
+    image="$tmp/disk"
+    contents="$image/Backup Manager.app/Contents"
+    mkdir -p "$contents/MacOS" "$contents/Resources"
+    cp "$build/backup-manager" "$contents/MacOS/"
+    cp -R "$bin" "$contents/Resources/"
+    cp -R "$app/docs" "$contents/Resources/"
+    cp README*.md "$image/"
+    sed "s/@VERSION@/$version/g" scripts/Info.plist > "$contents/Info.plist"
+    plutil -lint "$contents/Info.plist"
+    mkdir "$tmp/icon.iconset"
+    for size in 16 32 128 256 512;do
+      sips -z $size $size icons/icon.png --out "$tmp/icon.iconset/icon_${size}x${size}.png" >/dev/null
+      sips -z $((size*2)) $((size*2)) icons/icon.png --out "$tmp/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$tmp/icon.iconset" -o "$contents/Resources/BackupManager.icns"
+    for f in "$contents/Resources/bin/restic" "$contents/Resources/bin/backup-transfer" "$image/Backup Manager.app";do codesign --force --sign - "$f";done
+    codesign --verify --deep --strict "$image/Backup Manager.app"
+    ln -s /Applications "$image/Applications"
+    hdiutil create -volname "Backup Manager" -srcfolder "$image" -format UDZO "$out/BackupManager-$tag-macOS-$arch.dmg"
+    hdiutil verify "$out/BackupManager-$tag-macOS-$arch.dmg"
+  else
+    cp "$build/backup-manager" "$app/backup-manager"
+    chmod +x "$app/backup-manager" "$bin/restic" "$bin/backup-transfer"
+    tar -czf "$out/BackupManager-$tag-linux-$arch.tar.gz" -C "$tmp" BackupManager
+    deb="$tmp/deb"
+    mkdir -p "$deb/opt" "$deb/usr/share/applications" "$deb/usr/share/pixmaps" "$deb/DEBIAN"
+    cp -r "$app" "$deb/opt/"
+    cp icons/icon.png "$deb/usr/share/pixmaps/backup-manager.png"
+    cp scripts/backup-manager.desktop "$deb/usr/share/applications/"
+    printf 'Package: yemu-backup-manager\nVersion: %s\nArchitecture: %s\nMaintainer: Backup Manager Project <backup-manager@localhost>\nDepends: libwebkit2gtk-4.1-0, libgtk-3-0, xdg-utils\nDescription: Desktop backup and restore with Restic and SFTP\n' "$version" "$arch" > "$deb/DEBIAN/control"
+    dpkg-deb --build --root-owner-group "$deb" "$out/BackupManager-$tag-linux-$arch.deb"
+  fi
+fi
+(cd "$out";sha * > "checksums-$os-$arch.txt")

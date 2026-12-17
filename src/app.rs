@@ -1,28 +1,3 @@
-use std::os::windows::ffi::OsStrExt;
-#[link(name = "kernel32")]
-extern "system" {
-    fn GetDiskFreeSpaceExW(
-        path: *const u16,
-        avail: *mut u64,
-        total: *mut u64,
-        free: *mut u64,
-    ) -> i32;
-}
-fn disk(s: &str) -> Value {
-    if !s.is_ascii() || s.len() != 1 || !s.as_bytes()[0].is_ascii_alphabetic() {
-        return Value::Null;
-    }
-    let path = format!("{}:\\", s.to_uppercase());
-    let z: Vec<u16> = std::ffi::OsStr::new(&path)
-        .encode_wide()
-        .chain([0])
-        .collect();
-    let (mut a, mut b, mut c) = (0, 0, 0);
-    if unsafe { GetDiskFreeSpaceExW(z.as_ptr(), &mut a, &mut b, &mut c) } == 0 {
-        return Value::Null;
-    }
-    json!({"free":a,"total":b,"path":path})
-}
 fn action(op: &str, x: Value) -> R<Value> {
     #[cfg(feature = "qa")]
     if op == "qaReport" {
@@ -41,7 +16,7 @@ fn action(op: &str, x: Value) -> R<Value> {
         }
         "state" => {
             let v = jobs()?;
-            let drive = x["drive"].as_str().unwrap_or("E");
+            let base = platform::base();
             let k = data().join("Keys");
             let keyed: Vec<_> = v
                 .iter()
@@ -49,12 +24,17 @@ fn action(op: &str, x: Value) -> R<Value> {
                 .map(|j| j.id.clone())
                 .collect();
             return Ok(
-                json!({"tasks":v,"logs":logs(),"disk":disk(drive),"distros":distros(false),"running":distros(true),"data":txt(&data()),"keydir":txt(&k),"keys":keyed,"engine":root().join("bin/restic.exe").exists()&&root().join("bin/restic-linux").exists()&&root().join("bin/backup-transfer.exe").exists()}),
+                json!({"tasks":v,"logs":logs(),"disk":platform::disk(&base),"base":txt(&base),"separator":std::path::MAIN_SEPARATOR.to_string(),"platform":platform::NAME,"home":txt(&platform::home()),"desktop":txt(&desk()?),"distros":distros(false),"running":distros(true),"data":txt(&data()),"keydir":txt(&k),"keys":keyed,"engine":platform::helper("restic").is_file()&&platform::helper("backup-transfer").is_file()}),
             );
         }
         "pick" => {
-            let s=output(&mut ps("Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='Backup Manager';$d.ShowNewFolderButton=$true;$f=New-Object System.Windows.Forms.Form;$f.TopMost=$true;$f.ShowInTaskbar=$false;$f.Opacity=0;$f.Show();if($d.ShowDialog($f) -eq 'OK'){[Console]::Write($d.SelectedPath)};$f.Dispose();$d.Dispose()"))?;
-            return Ok(json!(s.trim_end_matches(['\r', '\n'])));
+            let d = rfd::FileDialog::new();
+            let p = if x["file"] == true {
+                d.pick_file()
+            } else {
+                d.pick_folder()
+            };
+            return Ok(json!(p.as_deref().map(txt).unwrap_or_default()));
         }
         "open" => {
             let p = if id == "program" {
@@ -64,7 +44,7 @@ fn action(op: &str, x: Value) -> R<Value> {
             } else if id == "data" {
                 data()
             } else if id == "entry" {
-                PathBuf::from(r"E:\BackupManager")
+                platform::base()
             } else {
                 PathBuf::from(
                     jobs()?
@@ -78,15 +58,16 @@ fn action(op: &str, x: Value) -> R<Value> {
             if !p.is_dir() {
                 return Err("文件夹尚未创建".into());
             }
-            proc(Path::new(&std::env::var_os("SystemRoot").unwrap()).join("explorer.exe"))
-                .arg(p)
-                .spawn()
-                .map_err(err)?;
+            platform::open_dir(&p)?;
             return Ok(Value::Null);
         }
         _ => (),
     }
     let _lock = lock()?;
+    if op == "setbase" {
+        platform::configure(x["path"].as_str().ok_or("请选择默认目录")?)?;
+        return Ok(Value::Null);
+    }
     if op == "incoming" {
         return incoming(&x);
     }
@@ -106,10 +87,7 @@ fn action(op: &str, x: Value) -> R<Value> {
             return Err("普通文件夹没有恢复密码".into());
         }
         let p = publish_key(job)?;
-        proc(Path::new(&std::env::var_os("SystemRoot").unwrap()).join("explorer.exe"))
-            .arg(p)
-            .spawn()
-            .map_err(err)?;
+        platform::open_dir(&p)?;
         return Ok(json!("已保存桌面密码副本"));
     }
     if op == "remove" {
@@ -180,20 +158,50 @@ fn scheduled(id: &str) -> R<()> {
     Ok(())
 }
 fn main() {
+    #[cfg(unix)]
+    unsafe {
+        libc::umask(0o077);
+    }
+    #[cfg(unix)]
+    {
+        let mut paths = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+            .unwrap_or_default();
+        for dir in [
+            "/usr/bin",
+            "/bin",
+            "/usr/local/bin",
+            "/opt/homebrew/bin",
+            "/Applications/Docker.app/Contents/Resources/bin",
+        ] {
+            if !paths.iter().any(|p| p == Path::new(dir)) {
+                paths.push(PathBuf::from(dir));
+            }
+        }
+        if let Ok(value) = std::env::join_paths(paths) {
+            std::env::set_var("PATH", value);
+        }
+    }
     let args: Vec<_> = std::env::args().collect();
     if args.len() == 3 && args[1] == "--job" {
         std::process::exit(if scheduled(&args[2]).is_ok() { 0 } else { 1 })
     }
-    #[cfg(feature = "qa")]
+    #[cfg(all(windows, feature = "qa"))]
     if args.get(1).map(String::as_str) == Some("--test-lan") {
         let r = lan_smoke();
         fs::write(root().join("lan-result.txt"), format!("{:?}", r)).unwrap();
         std::process::exit(if r.is_ok() { 0 } else { 1 })
     }
-    #[cfg(feature = "qa")]
+    #[cfg(all(windows, feature = "qa"))]
     if args.get(1).map(String::as_str) == Some("--test") {
         let r = smoke();
         fs::write(root().join("qa-result.txt"), format!("{:?}", r)).unwrap();
+        std::process::exit(if r.is_ok() { 0 } else { 1 })
+    }
+    #[cfg(feature = "qa")]
+    if args.get(1).map(String::as_str) == Some("--test-local") {
+        let r = smoke_local();
+        fs::write(root().join("test-local.txt"), format!("{r:?}")).unwrap();
         std::process::exit(if r.is_ok() { 0 } else { 1 })
     }
     let builder = tauri::Builder::default();

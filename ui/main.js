@@ -25,8 +25,10 @@ const empty=(i,title,desc,extra='')=>`<div class="panel empty">${ico(i)}<h3>${ti
 const line=(s,extra='')=>`<div class="card-title"><h2>${s}</h2>${extra}</div>`
 const options=(obj,v)=>Object.entries(obj).map(([k,t])=>`<option value="${e(k)}" ${k===v?'selected':''}>${e(t)}</option>`).join('')
 const size=n=>{let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i>2?2:i?1:0)+' '+['B','KiB','MiB','GiB','TiB'][i]}
-const isLin=j=>['wsl','compose'].includes(j.kind)
-const join=j=>j.kind==='incoming'?'其他设备发送的仓库':j.kind==='sftp'?j.user+'@'+j.host+':'+j.port+'  '+j.src:j.kind==='win'?j.src:j.distro+(j.kind==='export'?'  /  完整系统':'  ·  '+j.src)
+const windows=()=>S.platform==='Windows'
+const homePath=(...p)=>[S.home,...p].join(S.separator)
+const isLin=j=>windows()&&['wsl','compose'].includes(j.kind)
+const join=j=>j.kind==='incoming'?'其他设备发送的仓库':j.kind==='sftp'?j.user+'@'+j.host+':'+j.port+'  '+j.src:j.kind==='win'||(!windows()&&j.kind==='compose')?j.src:j.distro+(j.kind==='export'?'  /  完整系统':'  ·  '+j.src)
 const plan=j=>j.kind==='incoming'?'仅恢复':j.enabled?(plans[j.period]+(j.period==='manual'?'':' '+j.time)):'已停用'
 const input=(id,value='',ph='',type='text',attr='')=>`<input id="${id}" value="${e(value)}" placeholder="${e(ph)}" type="${type}" ${attr}>`
 const picker=(id,v,ph,disabled=false)=>`<div class="picker">${input(id,v,ph,'text',disabled?'disabled':'')}${disabled?'':btn('pick',icon('win'),'',id)}</div>`
@@ -40,24 +42,27 @@ function dialog(title,html,foot=''){const o=$('overlay');o.hidden=false;o.innerH
 function wait(s,msg='正在处理本地数据，请勿关闭程序或断开磁盘。'){busy=true;dialog(s,`<div class="spinner"></div><p>${msg}</p>`)}
 async function refresh(p=page){S=await api("state");page=p;render()}
 function render(){
+ types.win=windows()?'Windows 目录':'本机目录'
+ repoBase=[S.base,'Repositories',''].join(S.separator)
+ plainBase=[S.base,'Plain',''].join(S.separator)
  token++
  $('title').textContent=pages[page]
  $('nav').innerHTML=Object.keys(pages).slice(0,4).map(k=>btn('nav',icon(k)+pages[k]+(k==='jobs'?`<i>${S.tasks.length}</i>`:''),k===page?'active':'',k)).join('')
  $('helpBtn').innerHTML=icon('help')+'使用与恢复';$('helpBtn').className=page==='help'?'active':''
- $('status').innerHTML=`<div><i class="dot ${S.engine?'good':''}"></i>引擎${S.engine?'就绪':'缺失'}</div><div><i class="dot ${S.running.length?'good':''}"></i>WSL ${S.running.length?'运行中':'未运行'}</div>`
+ $('status').innerHTML=`<div><i class="dot ${S.engine?'good':''}"></i>引擎${S.engine?'就绪':'缺失'}</div><div><i class="dot ${S.running.length?'good':''}"></i>${windows()?('WSL '+(S.running.length?'运行中':'未运行')):e(S.platform)+' · 本机'}</div>`
  $('actions').innerHTML=btn('refresh','刷新','ghost','','refresh')+(page==='history'?btn('external','打开外部仓库')+btn('import','接入已有仓库','primary','','plus'):page==='logs'||page==='help'?'':btn('new','新建任务','primary','win','plus'))
  $('view').innerHTML=({home:home,jobs:tasks,logs:logview,history:historyView,help:help})[page]()
 }
 function home(){
  let d=S.disk,free=d?size(d.free):'未连接',used=d?Math.max(.4,100*(1-d.free/d.total)):0
  let recent=S.tasks.slice().sort((a,b)=>(last(b)?.at||'').localeCompare(last(a)?.at||'')).slice(0,5)
- return `<div class="hero">${art}<div><div class="eyebrow">${icon('drive')} 默认备份盘　 E:</div>
+ return `<div class="hero">${art}<div><div class="eyebrow">${icon('drive')} 默认备份位置　${e(S.platform)}</div>
  <div class="capacity"><strong>${free}</strong>${d?'<span>可用 / 共 '+size(d.total)+'</span>':''}</div>
  <div class="progress"><div style="width:${used}%"></div></div>
- ${btn('folder','E:\\BackupManager '+icon('arrow',15),'','entry')}</div></div>
+ <div class="baseRow">${btn('folder','<span>'+e(S.base)+'</span>'+icon('arrow',15),'','entry')}${btn('base','更改位置')}</div></div></div>
  <div class="summary">${[['jobs','备份任务',S.tasks.length],['clock','已开启计划',S.tasks.filter(j=>j.enabled&&j.period!=='manual').length],['checked','最近备份成功',S.tasks.filter(j=>last(j)?.status==='ok').length]].map(([i,l,v])=>`<div class="stat">${icon(i,17)}<span>${l}</span><b>${v}</b></div>`).join('')}</div>
- ${line('快速创建',btn('new','完整导出 WSL '+icon('next',14),'text','export'))}
- <div class="quick">${[['win','本机、NAS 共享或同步目录'],['sftp','拉取 Mac、PC 或 NAS 文件'],['wsl','Ubuntu 内的代码和项目'],['compose','停服备份 Compose 项目目录']].map(([k,s])=>btn('new',`<div class="row">${ico(k)}<b>${types[k]}</b>${icon('arrow',16)}</div><small>${s}</small>`,'',k)).join('')}</div>
+ ${line('快速创建',windows()?btn('new','完整导出 WSL '+icon('next',14),'text','export'):btn('nav','查看备份指南 '+icon('next',14),'text','help'))}
+ <div class="quick ${windows()?'':'unix'}">${[['win','本机、NAS 共享或同步目录'],['sftp','拉取 Mac、PC 或 NAS 文件'],['wsl','Ubuntu 内的代码和项目'],['compose','停服备份 Compose 项目目录']].filter(([k])=>windows()||k!=='wsl').map(([k,s])=>btn('new',`<div class="row">${ico(k)}<b>${types[k]}</b>${icon('arrow',16)}</div><small>${s}</small>`,'',k)).join('')}</div>
  ${line('最近任务',btn('nav','全部任务 '+icon('next',14),'text','jobs'))}
  ${!recent.length?empty('history','还没有备份任务','选择上面的来源，创建第一个备份。'):`<div class="panel">${recent.map(j=>`<div class="item">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><span class="path">${e(join(j))}</span></div><small>${e(last(j)?.at||plan(j))}</small>${last(j)?tag(words[last(j).status],last(j).status):tag('未运行')}${j.kind==='incoming'?btn('see','查看','',j.id):btn('run','备份','',j.id,'run')}</div>`).join('')}</div>`}`
 }
@@ -87,25 +92,25 @@ function logview(){
  return `<div class="toolbar"><select id="filter">${options({'':'全部结果',...words},filter)}</select>${tag('最近 300 条')}</div>`+(logs.length?`<div class="panel">${logs.map(l=>`<div class="log"><div class="row"><b>${e(l.name)}　·　${e(l.action)}</b><div class="flex"><small>${e(l.at)}</small>${tag(words[l.status],l.status)}</div></div><p>${e(l.detail)}</p></div>`).join('')}</div>`:empty('logs','暂无记录','保存任务或执行备份后，结果会显示在这里。'))
 }
 function help(){
- return `${lanHelp()}<div class="panel doc"><h3>01　选择来源与仓库</h3><p>加密任务使用独立的 Restic 仓库。默认位置为 E:\\BackupManager\\Repositories\\任务名。首次备份扫描全部文件，后续重复内容会复用已有数据。请勿直接修改仓库文件。</p><p>计划任务仅在当前用户登录且电脑运行时执行。Ubuntu 关闭时，WSL 任务将跳过。请先手动启动 Ubuntu。</p>${btn('folder','打开 E 盘入口','','entry','win')}${btn('folder','配置与日志','','data')}</div>
+ return `${lanHelp()}<div class="panel doc"><h3>01　选择来源与仓库</h3><p>加密任务使用独立的 Restic 仓库。默认位置为 ${e(repoBase)}任务名。首次备份扫描全部文件，后续重复内容会复用已有数据。请勿直接修改仓库文件。</p><p>计划任务仅在当前用户登录且电脑运行时执行。${windows()?'WSL 未启动时跳过对应任务。':S.platform==='macOS'?'使用当前用户的 launchd 定时运行。':'需要可用的 systemd 用户会话。'}</p>${btn('folder','打开默认位置','','entry','win')}${btn('folder','配置与日志','','data')}</div>
  <div class="panel doc"><h3>02　把恢复密码单独保存</h3><p>首次初始化仓库时，程序会在桌面「备份恢复密钥」中创建任务子目录，内含明文恢复密码和任务配置。请完整复制到离线介质，妥善保管，不要与仓库放在一起。密码全部丢失后无法恢复。</p><p>自动运行使用的本机密码文件位于 ${e(S.keydir)} 。请避免把桌面密钥目录同步到云端。</p>${btn('folder','查看桌面密钥目录','','keys','win')}</div>
- <div class="panel doc"><h3>03　验证与恢复</h3><p>在「历史快照」选择任务，校验仓库后按时间选择版本，指定新的恢复位置。WSL 目录与 Docker 服务恢复至 Linux 路径。整机导出恢复为 tar 文件，需另行导入。恢复内容为明文。</p><p>重装后，使用「接入已有仓库」选择含 任务.json 和 恢复密码.txt 的可信目录，再指定仓库位置。默认不会重新启用计划。</p>${btn('import','接入已有仓库')}</div>
- <div class="hint warn">Docker 服务备份会短暂停止当前 Compose 项目正在运行的容器，仅收录项目目录中的文件。命名卷、外部挂载等需另行备份。Windows 目录任务自动排除 VHD、VHDX 和「备份恢复密钥」目录。</div>`
+ <div class="panel doc"><h3>03　验证与恢复</h3><p>在「历史快照」选择任务，校验仓库后按时间选择版本，指定新的恢复位置。${windows()?'WSL 目录与 Docker 服务恢复至 Linux 路径。整机导出恢复为 tar 文件，需另行导入。':'本机及 Docker 任务均恢复到所选文件夹。'}恢复内容为明文。</p><p>重装后，使用「接入已有仓库」选择含 任务.json 和 恢复密码.txt 的可信目录，再指定仓库位置。默认不会重新启用计划。</p>${btn('import','接入已有仓库')}</div>
+ <div class="hint warn">Docker 服务备份会短暂停止当前 Compose 项目正在运行的容器，仅收录项目目录中的文件。命名卷、外部挂载等需另行备份。本机目录任务自动排除 VHD、VHDX 和「备份恢复密钥」目录。</div>`
 }
-const repoBase='E:\\BackupManager\\Repositories\\'
+let repoBase=''
 function incomingDialog(){
  dialog('打开外部仓库',`<p>适用于其他电脑通过发送工具创建的 Restic 仓库。普通日期目录请直接在资源管理器打开。</p>
  <label>显示名称</label>${input('externalName','','例如 Mac 文档')}
- <label>接收到的仓库　<small>选择含 config 的目录</small></label>${picker('externalRepo','','E:\\BackupManager\\Repositories\\MacDocs')}
- <label>本机 Restic 密码文件路径</label>${input('externalKey','','C:\\Users\\alex\\Desktop\\备份恢复密钥\\MacDocs.txt')}
+ <label>接收到的仓库　<small>选择含 config 的目录</small></label>${picker('externalRepo','',repoBase+'MacDocs')}
+ <label>本机 Restic 密码文件路径</label>${picker('externalKey','',S.desktop+S.separator+'MacDocs.txt')}
  <div class="hint">请从发送端单独取回密码文件。这里仅填写本机文件路径，请勿输入密码内容。接入后仅查看、校验和恢复，不创建备份计划。请在对端未写入或清理时读取。</div>`,cancel()+btn('incoming','验证并打开','primary'))
 }
-const plainBase='E:\\BackupManager\\Plain\\'
+let plainBase=''
 const defaultBase=()=>val('storage')==='plain'?plainBase:repoBase
 function networkFields(f,frozen){
  return `<div class="fields"><div><label>对端局域网 IPv4</label>${input('host',f.host,'192.168.1.20','text',frozen?'disabled':'')}</div><div><label>SSH 端口</label>${input('port',f.port||22,'','number',frozen?'disabled':'min="1" max="65535"')}</div><div><label>SSH 用户</label>${input('user',f.user,'账号名','text',frozen?'disabled':'')}</div></div>
  <label>对端目录　<small>Windows 可填 /D:/Projects</small></label>${input('src',f.src,'/Users/me/Documents','text',frozen?'disabled':'')}
- <label>本机 SSH 私钥路径　<small>只填路径，不要粘贴私钥内容</small></label>${input('identity',f.identity,'C:\\Users\\alex\\.ssh\\backup_ed25519')}
+ <label>本机 SSH 私钥路径　<small>只填路径，不要粘贴私钥内容</small></label>${picker('identity',f.identity,homePath('.ssh','backup_ed25519'))}
  <label>对端 Ed25519 主机指纹　<small>在对端核对后填写</small></label><div class="picker">${input('fingerprint',f.fingerprint,'SHA256:…')}${btn('probe','测试连接','test')}</div><p id="probeResult"></p>`
 }
 function storageField(f,mode,off,frozen){
@@ -113,16 +118,16 @@ function storageField(f,mode,off,frozen){
  <label>保存位置　<small>${mode?'可填 NAS 共享子目录或云盘本地同步目录':'每个任务使用独立的空目录'}</small></label>${picker('repo',f.repo,(f.plain?plainBase:repoBase)+'任务名',frozen)}
  <div class="hint warn" id="plainNote" ${f.plain?'':'hidden'}>任何有权限的人都能直接打开文件。每次完整复制，保留全部日期目录。请手动管理空间。</div>`
 }
-function lanHelp(){return `<div class="panel doc"><h3>局域网互传与 NAS</h3><p>拉取其他设备的文件，选择「局域网 SFTP」，填写对方的局域网 IPv4、账号、Ed25519 主机指纹和本机私钥文件路径。请先点「测试连接」。发送端工具和使用示例见程序目录「局域网备份指南.md」。</p><p>Windows 目录可以使用已连接的 NAS 共享或云客户端的本地同步目录。请确认云端上传完成。普通文件夹按日期保留完整副本，手动管理磁盘空间。加密模式使用 Restic。</p>${btn('new','新建局域网任务','primary','sftp','sftp')}${btn('external','打开外部仓库')}${btn('folder','查看发送工具与指南','','program')}</div>`}
+function lanHelp(){return `<div class="panel doc"><h3>局域网互传与 NAS</h3><p>拉取其他设备的文件，选择「局域网 SFTP」，填写对方的局域网 IPv4、账号、Ed25519 主机指纹和本机私钥文件路径。请先点「测试连接」。发送端工具和使用示例见程序目录「docs/network.zh-CN.md」。</p><p>本机目录可以使用已挂载的 NAS 共享或云客户端的本地同步目录。请确认云端上传完成。普通文件夹按日期保留完整副本，手动管理磁盘空间。加密模式使用 Restic。</p>${btn('new','新建局域网任务','primary','sftp','sftp')}${btn('external','打开外部仓库')}${btn('folder','查看发送工具与指南','','program')}</div>`}
 const cancel=()=>btn('close','取消')
 const val=id=>$(id)?.value.trim()||''
 function edit(k,j){
  const frozen=j&&(keyed(j)||j.plain)
  form=j?{...j}:{id:'',kind:k,name:'',src:'',distro:S.distros.includes('Ubuntu')?'Ubuntu':S.distros[0]||'Ubuntu',repo:'',period:'manual',time:'20:00',keep:0,enabled:true,excludes:''}
  const f=form,off=frozen?'disabled':'',full=k==='export',net=k==='sftp',mode=net||k==='win'
- dialog(j?'编辑任务':'新建备份任务',`${j?`<p>${types[k]}</p>`:`<div class="types">${Object.keys(types).map(t=>btn('new',types[t],k===t?'chosen':'',t,t)).join('')}</div>`}
- <div class="fields"><div><label>任务名称</label>${input('name',f.name,'例如 个人项目','text','maxlength="60"')}</div>${mode?'':`<div><label>WSL 发行版</label><select id="distro" ${off}>${options(Object.fromEntries([...S.distros,f.distro].map(d=>[d,d])),f.distro)}</select></div>`}</div>
- ${full?'':net?networkFields(f,frozen):`<label>${k==='compose'?'Compose 项目目录':k==='win'?'Windows 源目录':'Linux 源目录'}</label>${k==='win'?picker('src',f.src,'D:\\Projects',frozen):input('src',f.src,k==='compose'?'/root/infra/服务名':'/root/workspace','text',off)}`}
+ dialog(j?'编辑任务':'新建备份任务',`${j?`<p>${types[k]}</p>`:`<div class="types ${windows()?'':'unix'}">${Object.keys(types).filter(t=>windows()||!["wsl","export"].includes(t)).map(t=>btn('new',types[t],k===t?'chosen':'',t,t)).join('')}</div>`}
+ <div class="fields"><div><label>任务名称</label>${input('name',f.name,'例如 个人项目','text','maxlength="60"')}</div>${mode||!windows()?'':`<div><label>WSL 发行版</label><select id="distro" ${off}>${options(Object.fromEntries([...S.distros,f.distro].map(d=>[d,d])),f.distro)}</select></div>`}</div>
+ ${full?'':net?networkFields(f,frozen):`<label>${k==='compose'?'Compose 项目目录':k==='win'?'本机源目录':'Linux 源目录'}</label>${k==='win'||!windows()?picker('src',f.src,homePath('Projects'),frozen):input('src',f.src,k==='compose'?'/root/infra/服务名':'/root/workspace','text',off)}`}
  ${storageField(f,mode,off,frozen)}
  <div class="fields"><div><label>运行频率</label><select id="period" ${full?'disabled':''}>${options(plans,f.period)}</select></div><div><label>本地时间</label>${input('time',f.time,'','time',f.period==='manual'?'disabled':'')}</div><div><label>保留份数　<small>0 为永久</small></label>${input('keep',f.keep,'','number',f.plain?'disabled':'min="0" max="10000"')}</div></div>
  <label class="flex" id="enableRow" ${f.period==='manual'?'hidden':''}><input id="enabled" type="checkbox" ${f.enabled?'checked':''}>启用计划，当前用户登录时执行</label>
@@ -185,8 +190,12 @@ document.addEventListener('click',async ev=>{
  case 'edit':edit(j.kind,j);break
  case 'close':close();break
  case 'folder':await api('open',{id});break
+ case 'base':{
+ const path=await api('pick')
+ if(path){await api('setbase',{path});await refresh();toast('已更新默认位置，仅影响新任务')}
+ break}
  case 'pick':{
- const s=await api('pick')
+ const s=await api('pick',{file:id==='externalKey'||id==='identity'})
  if(s){$(id).value=s;$(id).dispatchEvent(new Event('input',{bubbles:true}))}
  break}
  case 'template':$('excludes').value=Array.from(new Set([...val('excludes').split('\n'),'node_modules','.venv','__pycache__','target'].filter(Boolean))).join('\n');break
@@ -214,13 +223,13 @@ document.addEventListener('click',async ev=>{
  case 'check':await perform(a,{id},'正在读取并校验全部数据');break
  case 'restore':{
  const t=job(active);lastSnap=id
- dialog('恢复快照',`<p>${e(t.name)}　·　${e(id.slice(0,8))}</p><label>恢复到${isLin(t)?' Linux':' Windows'} 目录</label>${isLin(t)?input('target','','/root/restored'):picker('target','','D:\\Restored')}<div class="hint warn">将在所选位置新建 Restore- 开头的目录，恢复并校验其中的文件。恢复后的数据为明文，请妥善保管。</div>`,cancel()+btn('recover','开始恢复','primary'));break}
+ dialog('恢复快照',`<p>${e(t.name)}　·　${e(id.slice(0,8))}</p><label>恢复到${isLin(t)?' Linux':' '+e(S.platform)} 目录</label>${isLin(t)?input('target','','/root/restored'):picker('target','',homePath('Restored'))}<div class="hint warn">将在所选位置新建 Restore- 开头的目录，恢复并校验其中的文件。恢复后的数据为明文，请妥善保管。</div>`,cancel()+btn('recover','开始恢复','primary'));break}
  case 'recover':if(!val('target'))throw '请填写恢复目录'
  await perform('restore',{id:active,snapshot:lastSnap,target:val('target')},'正在恢复并校验文件');break
  case 'external':incomingDialog();break
  case 'incoming':{
  const r=await api('incoming',{name:val('externalName'),repo:val('externalRepo'),identity:val('externalKey')});active=r;close();await refresh('history');toast('已打开外部仓库');break}
- case 'import':dialog('接入已有仓库',`<label>可信的恢复密钥子目录</label>${picker('keyfolder','','包含 任务.json 和 恢复密码.txt 的文件夹')}<label>仓库现在的位置</label>${picker('move','','未迁移可留空')}<label>WSL 发行版名称</label>${input('distribution','','仅在发行版更名时填写')}<div class="hint">恢复密钥将复制到当前用户本机目录，任务按手动模式接入。请随后校验仓库。</div>`,cancel()+btn('connect','接入','primary'));break
+ case 'import':dialog('接入已有仓库',`<label>可信的恢复密钥子目录</label>${picker('keyfolder','','包含 任务.json 和 恢复密码.txt 的文件夹')}<label>仓库现在的位置</label>${picker('move','','未迁移可留空')}${windows()?'<label>WSL 发行版名称</label>'+input('distribution','','仅在发行版更名时填写'):''}<div class="hint">恢复密钥将复制到当前用户本机目录，任务按手动模式接入。请随后校验仓库。</div>`,cancel()+btn('connect','接入','primary'));break
  case 'connect':{
  const r=await api('reconnect',{folder:val('keyfolder'),repo:val('move'),distro:val('distribution')});active=r;close();await refresh('history');toast('已接入任务，请校验仓库');break}
  }

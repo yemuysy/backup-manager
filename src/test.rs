@@ -1,6 +1,6 @@
-#[cfg(feature = "qa")]
+#[cfg(all(windows, feature = "qa"))]
 fn lan_smoke() -> R<()> {
-    if !txt(&root()).contains("work\\app") {
+    if !txt(&root()).ends_with("app") {
         return Err("test location".into());
     }
     let d = root().join("test-data").join(rid());
@@ -72,11 +72,11 @@ fn lan_smoke() -> R<()> {
     }
     Ok(())
 }
-#[cfg(feature = "qa")]
+#[cfg(all(windows, feature = "qa"))]
 fn smoke() -> R<()> {
     let d = root().join("test-data");
     let distro = std::env::var("BM_TEST_DISTRO").unwrap_or_else(|_| "Ubuntu".into());
-    if !txt(&data()).contains("sandbox-qa") || !txt(&root()).contains("work\\app") {
+    if !txt(&data()).contains("sandbox-qa") || !txt(&root()).ends_with("app") {
         return Err("test guard".into());
     }
     fs::create_dir_all(&d).map_err(err)?;
@@ -191,4 +191,102 @@ fn smoke() -> R<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(feature = "qa")]
+fn smoke_local() -> R<()> {
+    let base = root().join("fixture").join(rid());
+    let source = base.join("中文 Files");
+    fs::create_dir_all(&source).map_err(err)?;
+    let file = source.join("sample.txt");
+    let target = base.join("storage");
+    fs::create_dir_all(&target).map_err(err)?;
+    action("setbase", json!({"path":txt(&target)}))?;
+    let state = action("state", json!({}))?;
+    if state["base"] != txt(&target) || state["engine"] != true || state["disk"].is_null() {
+        return Err(format!("Missing storage or engine {}", state["platform"]));
+    }
+    for plain in [false, true] {
+        let j = Job {
+            src: txt(&source),
+            repo: txt(&target.join(if plain { "open" } else { "encrypted" })),
+            name: "Smoke".into(),
+            plain,
+            ..Default::default()
+        };
+        fs::write(&file, "v1").map_err(err)?;
+        let saved = action("save", json!(j))?;
+        let arg = json!({"id":saved["id"]});
+        action("backup", arg.clone())?;
+        let rows = action("snapshots", arg.clone())?;
+        let first = rows[0]["id"].as_str().ok_or("no initial snapshot")?;
+        fs::write(&file, "second change").map_err(err)?;
+        action("backup", arg.clone())?;
+        action("check", arg.clone())?;
+        if action("snapshots", arg.clone())?.as_array().unwrap().len() != 2 {
+            return Err("snapshot count".into());
+        }
+        let path = if plain {
+            Path::new(&j.repo).join(first)
+        } else {
+            let res = action(
+                "restore",
+                json!({"id":saved["id"],"snapshot":first,"target":txt(&base.join("restore"))}),
+            )?;
+            PathBuf::from(res.as_str().unwrap().split('：').last().unwrap())
+        };
+        if fs::read_to_string(path.join("sample.txt")).map_err(err)? != "v1"
+            || fs::read_to_string(&file).map_err(err)? != "second change"
+        {
+            return Err("restored bytes".into());
+        }
+        action("remove", arg.clone())?;
+        if !plain {
+            let folder = desk()?.join(saved["id"].as_str().unwrap());
+            action("reconnect", json!({"folder":txt(&folder)}))?;
+            if action("snapshots", arg.clone())?.as_array().unwrap().len() != 2 {
+                return Err("reconnect".into());
+            }
+            action("remove", arg)?;
+        }
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod portability {
+    use super::*;
+    #[test]
+    fn paths() {
+        if cfg!(windows) {
+            for p in [
+                r"D:\中文 文件\Projects",
+                r"F:\Backups",
+                r"\\nas\share\first",
+            ] {
+                storage_path(p).unwrap()
+            }
+            for p in [r"Z:", r"E:\..\data", r"\\.\pipe\name", "a/b"] {
+                assert!(storage_path(p).is_err())
+            }
+        } else {
+            for p in [
+                "/home/me/资料",
+                "/Volumes/Work Files/A",
+                "/mnt/share/foo",
+                "/var/tmp/Test:2",
+            ] {
+                storage_path(p).unwrap()
+            }
+            for p in ["relative", "/", "/var/../tmp", r"C:\Backup"] {
+                assert!(storage_path(p).is_err())
+            }
+        }
+    }
+    #[test]
+    fn legacy_tasks() {
+        let j: Job =
+            serde_json::from_str(r#"{"kind":"win","name":"example","period":"manual"}"#).unwrap();
+        assert!(j.mount_anchor.is_empty());
+        assert!(!j.plain);
+    }
 }

@@ -2,9 +2,7 @@ fn desk() -> R<PathBuf> {
     #[cfg(feature = "qa")]
     let p = data().join("Desktop");
     #[cfg(not(feature = "qa"))]
-    let p = PathBuf::from(output(&mut ps(
-        "[Console]::Write([Environment]::GetFolderPath('DesktopDirectory'))",
-    ))?);
+    let p = platform::desktop();
     if !p.is_absolute() {
         return Err("无法定位桌面".into());
     }
@@ -12,9 +10,7 @@ fn desk() -> R<PathBuf> {
 }
 fn publish_key(j: &Job) -> R<PathBuf> {
     let d = desk()?;
-    if !cfg!(feature = "qa") && !d.is_dir() {
-        return Err("请先在桌面创建受限的「备份恢复密钥」目录，详见使用说明".into());
-    }
+    platform::create_secret_dir(&d)?;
     if !cfg!(feature = "qa")
         && (overlap(&d, Path::new(&j.repo))?
             || d.symlink_metadata().map_err(err)?.file_type().is_symlink())
@@ -22,7 +18,7 @@ fn publish_key(j: &Job) -> R<PathBuf> {
         return Err("密钥目录不能链接到仓库".into());
     }
     let dir = d.join(&j.id);
-    fs::create_dir_all(&dir).map_err(err)?;
+    platform::create_secret_dir(&dir)?;
     let key_path = dir.join("恢复密码.txt");
     let b = fs::read(key(j)).map_err(err)?;
     if key_path.exists() {
@@ -48,7 +44,7 @@ fn publish_key(j: &Job) -> R<PathBuf> {
 }
 fn reconnect(x: &Value) -> R<Value> {
     let path = x["folder"].as_str().ok_or("选择密钥子目录")?;
-    winpath(path)?;
+    local_path(path)?;
     let dir = Path::new(path);
     let mut j: Job = serde_json::from_slice(
         &fs::read(dir.join("任务.json"))
@@ -57,6 +53,7 @@ fn reconnect(x: &Value) -> R<Value> {
     .map_err(err)?;
     j.period = "manual".into();
     j.enabled = false;
+    j.mount_anchor.clear();
     j.keep = 0;
     if let Some(repo) = x["repo"].as_str().filter(|s| !s.is_empty()) {
         j.repo = repo.into()
@@ -86,7 +83,7 @@ fn reconnect(x: &Value) -> R<Value> {
     {
         return Err("恢复密码文件不正确".into());
     }
-    let mut verify = proc(root().join("bin/restic.exe"));
+    let mut verify = proc(platform::helper("restic"));
     for (k, _) in std::env::vars_os() {
         if k.to_string_lossy().starts_with("RESTIC_") {
             verify.env_remove(k);
@@ -108,7 +105,7 @@ fn reconnect(x: &Value) -> R<Value> {
         return Err("没有与这份任务配置匹配的快照".into());
     }
     let k = key(&j);
-    fs::create_dir_all(k.parent().unwrap()).map_err(err)?;
+    platform::create_secret_dir(k.parent().unwrap())?;
     if k.exists() {
         if fs::read(&k).map_err(err)? != b {
             return Err("本机已有同编号的不同密钥，未覆盖".into());

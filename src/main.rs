@@ -1,12 +1,17 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
+mod platform;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Local;
+#[cfg(windows)]
+use platform::system;
+use platform::{distros, local_path, schedule};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::{
     fs::{self, OpenOptions},
     io::Write,
-    os::windows::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     time::Duration,
@@ -18,7 +23,16 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn root() -> PathBuf {
-    std::env::current_exe().unwrap().parent().unwrap().into()
+    let dir = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    #[cfg(target_os = "macos")]
+    if dir.ends_with("Contents/MacOS") {
+        return dir.parent().unwrap().join("Resources");
+    }
+    dir
 }
 #[cfg(feature = "qa")]
 fn data() -> PathBuf {
@@ -26,7 +40,7 @@ fn data() -> PathBuf {
 }
 #[cfg(not(feature = "qa"))]
 fn data() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("YemuBackup")
+    platform::app_data()
 }
 fn key(j: &Job) -> PathBuf {
     data().join("Keys").join(format!("{}.txt", j.id))
@@ -40,19 +54,11 @@ fn rid() -> String {
 fn idok(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
-fn system(tool: &str) -> PathBuf {
-    PathBuf::from(std::env::var_os("SystemRoot").unwrap())
-        .join("System32")
-        .join(tool)
-}
 fn proc(p: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut c = Command::new(p);
-    c.creation_flags(0x08000000).stdin(Stdio::null());
-    c
-}
-fn ps(code: &str) -> Command {
-    let mut c = proc(system(r"WindowsPowerShell\v1.0\powershell.exe"));
-    c.args(["-NoProfile","-NonInteractive","-Sta","-Command",&format!("$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);{code}")]);
+    #[cfg(windows)]
+    c.creation_flags(0x08000000);
+    c.stdin(Stdio::null());
     c
 }
 fn raw(c: &mut Command) -> R<Output> {
@@ -76,36 +82,17 @@ fn output(c: &mut Command) -> R<String> {
     }
     Ok(s)
 }
-fn distros(running: bool) -> Vec<String> {
-    let mut c = proc(system("wsl.exe"));
-    c.arg("--list");
-    if running {
-        c.arg("--running");
-    }
-    c.arg("--quiet");
-    let Ok(o) = raw(&mut c) else { return vec![] };
-    if !o.status.success() {
-        return vec![];
-    }
-    String::from_utf16_lossy(
-        &o.stdout
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
-            .collect::<Vec<_>>(),
-    )
-    .lines()
-    .map(|x| x.trim().trim_start_matches('\u{feff}').to_string())
-    .filter(|x| !x.is_empty())
-    .collect()
-}
 fn lock() -> R<std::fs::File> {
-    fs::create_dir_all(data()).map_err(err)?;
-    OpenOptions::new()
+    platform::create_secret_dir(&data())?;
+    let file = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(false)
-        .share_mode(0)
+        .read(true)
         .open(data().join("activity.lock"))
+        .map_err(err)?;
+    file.try_lock()
+        .map(|_| file)
         .map_err(|_| "已有操作正在运行，稍后重试".to_string())
 }
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -128,6 +115,7 @@ struct Job {
     port: u16,
     identity: String,
     fingerprint: String,
+    mount_anchor: String,
 }
 impl Default for Job {
     fn default() -> Self {
@@ -149,6 +137,7 @@ impl Default for Job {
             port: 22,
             identity: String::new(),
             fingerprint: String::new(),
+            mount_anchor: String::new(),
         }
     }
 }
@@ -191,23 +180,6 @@ fn logs() -> Vec<Value> {
         .take(300)
         .collect()
 }
-fn winpath(s: &str) -> R<()> {
-    let b = s.as_bytes();
-    if b.len() < 4
-        || !b[0].is_ascii_alphabetic()
-        || b[1] != b':'
-        || b[2] != b'\\'
-        || s[3..].split('\\').any(|x| {
-            x.is_empty()
-                || x.ends_with(['.', ' '])
-                || x.contains(['<', '>', '"', ':', '|', '?', '*', '/'])
-        })
-        || s.chars().any(char::is_control)
-    {
-        return Err("请选择本地盘上的子文件夹，不能使用盘符根目录、相对路径或网络路径".into());
-    }
-    Ok(())
-}
 fn linuxpath(s: &str) -> R<()> {
     if !s.starts_with('/')
         || s.split('/')
@@ -220,8 +192,9 @@ fn linuxpath(s: &str) -> R<()> {
     }
     Ok(())
 }
+#[cfg(windows)]
 fn mount(s: &str) -> R<String> {
-    winpath(s)?;
+    local_path(s)?;
     Ok(format!(
         "/mnt/{}/{}",
         s[..1].to_lowercase(),
@@ -230,17 +203,20 @@ fn mount(s: &str) -> R<String> {
 }
 fn resolve(p: &Path) -> R<PathBuf> {
     if p.exists() {
-        return Ok(PathBuf::from(
-            txt(&p.canonicalize().map_err(err)?).to_lowercase(),
-        ));
+        let path = p.canonicalize().map_err(err)?;
+        if cfg!(target_os = "linux") {
+            return Ok(path);
+        }
+        return Ok(PathBuf::from(txt(&path).to_lowercase()));
     }
     let parent = p.parent().ok_or("磁盘不可用，请先连接备份盘")?;
-    Ok(resolve(parent)?.join(
-        p.file_name()
-            .ok_or("路径无效")?
-            .to_string_lossy()
-            .to_lowercase(),
-    ))
+    let n = p.file_name().ok_or("路径无效")?;
+    let name = if cfg!(target_os = "linux") {
+        n.to_os_string()
+    } else {
+        n.to_string_lossy().to_lowercase().into()
+    };
+    Ok(resolve(parent)?.join(name))
 }
 fn overlap(a: &Path, b: &Path) -> R<bool> {
     let a = resolve(a)?;
@@ -256,7 +232,7 @@ fn validate(j: &Job) -> R<()> {
         return Err("WSL 目录和 Docker 任务请使用本机盘符仓库".into());
     }
     if j.plain && (!matches!(j.kind.as_str(), "win" | "sftp") || j.keep != 0) {
-        return Err("普通文件夹模式仅支持 Windows 和 SFTP 来源，保留份数请设为 0".into());
+        return Err("普通文件夹模式仅支持本机和 SFTP 来源，保留份数请设为 0".into());
     }
     if j.keep > 10000 || j.keep == 1 {
         return Err("保留数量应为 0 或 2 至 10000".into());
@@ -273,12 +249,15 @@ fn validate(j: &Job) -> R<()> {
     ) {
         return Err("未知任务类型".into());
     }
+    if !cfg!(windows) && matches!(j.kind.as_str(), "wsl" | "export") {
+        return Err("WSL 任务仅限 Windows".into());
+    }
     if j.kind == "incoming" {
-        winpath(&j.identity)?;
+        local_path(&j.identity)?;
         if j.period != "manual" || j.enabled {
             return Err("外部仓库仅供恢复".into());
         }
-    } else if j.kind == "win" {
+    } else if native(j) {
         storage_path(&j.src)?;
     } else if j.kind == "sftp" {
         validate_remote(j)?;
@@ -299,22 +278,9 @@ fn validate(j: &Job) -> R<()> {
 }
 fn paths(j: &Job) -> R<()> {
     let dest = Path::new(&j.repo);
-    if !cfg!(feature = "qa") && j.repo.to_lowercase().starts_with("e:") {
-        let parent = if j.plain {
-            Path::new(r"E:\BackupManager\Plain")
-        } else {
-            Path::new(r"E:\BackupManager\Repositories")
-        };
-        if !resolve(dest)?.starts_with(resolve(parent)?) || resolve(dest)? == resolve(parent)? {
-            return Err(format!(
-                "E 盘任务必须使用 {} 下的独立子目录",
-                parent.display()
-            ));
-        }
-    }
-    if !unc(&j.repo) && !Path::new(&j.repo[..3]).is_dir() {
-        return Err("目标盘未连接".into());
-    }
+    platform::is_online(dest)?;
+    #[cfg(unix)]
+    platform::check_anchor(dest, &j.mount_anchor)?;
     if !cfg!(feature = "qa") && overlap(dest, &desk()?)? {
         return Err("不能将数据写入桌面恢复密钥目录".into());
     }
@@ -324,7 +290,7 @@ fn paths(j: &Job) -> R<()> {
     if overlap(dest, &data())? || (!cfg!(feature = "qa") && overlap(dest, &root())?) {
         return Err("仓库不能与程序或密钥目录重叠".into());
     }
-    if j.kind == "win" {
+    if native(j) {
         let src = Path::new(&j.src);
         if !src.is_dir() {
             return Err("找不到源目录".into());
@@ -340,25 +306,6 @@ fn paths(j: &Job) -> R<()> {
         }
     }
     Ok(())
-}
-fn schedule(j: &Job, off: bool) -> R<()> {
-    let mut cmd = ps(if off {
-        r#"if(Get-ScheduledTask -TaskName $env:YM_TASK -TaskPath '\' -ErrorAction SilentlyContinue){Unregister-ScheduledTask -TaskName $env:YM_TASK -TaskPath '\' -Confirm:$false}"#
-    } else {
-        r#"
- $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
- $action=New-ScheduledTaskAction -Execute $env:YM_EXE -Argument ('--job '+$env:YM_ID)
- $tr=if ($env:YM_FREQ -eq 'weekly'){New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At $env:YM_TIME}else{New-ScheduledTaskTrigger -Daily -At $env:YM_TIME}
- $p=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
- $opts=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
- Register-ScheduledTask -TaskName $env:YM_TASK -Action $action -Trigger $tr -Settings $opts -Principal $p -Description 'Backup Manager' -Force | Out-Null"#
-    });
-    cmd.env("YM_TASK", format!("YemuBackup-{}", j.id))
-        .env("YM_ID", &j.id)
-        .env("YM_TIME", &j.time)
-        .env("YM_EXE", std::env::current_exe().map_err(err)?)
-        .env("YM_FREQ", &j.period);
-    output(&mut cmd).map(|_| ())
 }
 fn planned(j: &Job) -> bool {
     j.enabled && j.period != "manual"
@@ -384,6 +331,19 @@ fn update(mut j: Job, remove: bool) -> R<Value> {
             return Err("外部仓库只能接入和恢复".into());
         }
         validate(&j)?;
+        #[cfg(unix)]
+        {
+            j.mount_anchor = if let Some(prev) = old
+                .as_ref()
+                .filter(|e| e.repo == j.repo && !e.mount_anchor.is_empty())
+            {
+                prev.mount_anchor.clone()
+            } else {
+                platform::anchor(Path::new(&j.repo))
+                    .map(|p| txt(&p))
+                    .unwrap_or_default()
+            };
+        }
         if let Some(prev) = &old {
             if (prev.repo != j.repo
                 || prev.kind != j.kind
@@ -442,36 +402,44 @@ fn update(mut j: Job, remove: bool) -> R<Value> {
     );
     Ok(json!(j))
 }
+fn native(j: &Job) -> bool {
+    j.kind == "win" || (!cfg!(windows) && j.kind == "compose")
+}
 fn running(j: &Job) -> bool {
-    j.kind == "win"
+    native(j)
         || j.kind == "sftp"
         || distros(true)
             .iter()
             .any(|s| s.eq_ignore_ascii_case(&j.distro))
 }
 fn linux(j: &Job) -> bool {
-    matches!(j.kind.as_str(), "wsl" | "compose")
+    cfg!(windows) && matches!(j.kind.as_str(), "wsl" | "compose")
 }
 fn restic(j: &Job, op: &str, args: &[String], dest: &str) -> R<String> {
     let mut c = if linux(j) {
-        let mut c = proc(system("wsl.exe"));
-        c.args([
-            "-d",
-            &j.distro,
-            "--cd",
-            "/",
-            "--exec",
-            "/bin/bash",
-            &mount(&txt(&root().join("bin").join("engine.sh")))?,
-            op,
-            &j.src,
-            &mount(&j.repo)?,
-            &mount(&txt(&key(j)))?,
-            dest,
-        ]);
-        c
+        #[cfg(not(windows))]
+        return Err("WSL 需要 Windows".into());
+        #[cfg(windows)]
+        {
+            let mut c = proc(system("wsl.exe"));
+            c.args([
+                "-d",
+                &j.distro,
+                "--cd",
+                "/",
+                "--exec",
+                "/bin/bash",
+                &mount(&txt(&root().join("bin").join("engine.sh")))?,
+                op,
+                &j.src,
+                &mount(&j.repo)?,
+                &mount(&txt(&key(j)))?,
+                dest,
+            ]);
+            c
+        }
     } else {
-        let mut c = proc(root().join("bin/restic.exe"));
+        let mut c = proc(platform::helper("restic"));
         let pass = if j.kind == "incoming" {
             j.identity.clone()
         } else {
@@ -481,7 +449,7 @@ fn restic(j: &Job, op: &str, args: &[String], dest: &str) -> R<String> {
         if j.kind == "incoming" {
             c.arg("--no-lock");
         }
-        if op == "win" {
+        if op == "win" || (op == "compose" && native(j)) {
             c.current_dir(&j.src);
         }
         if op == "sftp" {
@@ -495,11 +463,15 @@ fn restic(j: &Job, op: &str, args: &[String], dest: &str) -> R<String> {
         }
     }
     c.args(args);
-    if op == "win" {
+    if op == "win" || (op == "compose" && native(j)) {
         c.arg(".");
     }
     if op == "restore" && !linux(j) {
         c.args(["--target", dest, "--verify", "--overwrite", "never"]);
+    }
+    #[cfg(unix)]
+    if op == "compose" {
+        return platform::compose(j, &mut c);
     }
     output(&mut c)
 }
@@ -523,7 +495,7 @@ fn init(j: &Job) -> R<()> {
         return Err("目标不是空目录，拒绝初始化".into());
     }
     if !k.exists() {
-        fs::create_dir_all(k.parent().unwrap()).map_err(err)?;
+        platform::create_secret_dir(k.parent().unwrap())?;
         let mut f = OpenOptions::new()
             .create_new(true)
             .write(true)
@@ -556,6 +528,10 @@ fn snapshots(j: &Job) -> R<Value> {
 }
 fn backup(j: &Job) -> R<String> {
     paths(j)?;
+    #[cfg(unix)]
+    if j.mount_anchor.is_empty() && platform::anchor(Path::new(&j.repo)).is_some() {
+        return Err("请先重新保存任务以确认挂载点".into());
+    }
     if j.kind == "sftp" {
         transfer(j, "probe", "")?;
     }
@@ -570,10 +546,13 @@ fn backup(j: &Job) -> R<String> {
             "--stdin-filename",
             "files.tar",
             "--",
-            &txt(&root().join("bin/backup-transfer.exe")),
+            &txt(&platform::helper("backup-transfer")),
             "stream",
         ]));
     } else if j.kind == "export" {
+        #[cfg(not(windows))]
+        return Err("WSL 需要 Windows".into());
+        #[cfg(windows)]
         a.extend(strs(&[
             "--stdin-from-command",
             "--stdin-filename",
@@ -689,9 +668,10 @@ fn run(j: &Job, op: &str, x: &Value) -> R<Value> {
                     }
                     format!("{base}/{suffix}")
                 } else {
-                    winpath(base)?;
+                    storage_path(base)?;
+                    platform::is_online(Path::new(base))?;
                     if overlap(base.as_ref(), j.repo.as_ref())?
-                        || (j.kind == "win" && overlap(base.as_ref(), j.src.as_ref())?)
+                        || (native(j) && overlap(base.as_ref(), j.src.as_ref())?)
                     {
                         return Err("请选择与源目录和仓库分开的恢复位置".into());
                     }

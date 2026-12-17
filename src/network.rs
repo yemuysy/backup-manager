@@ -2,8 +2,8 @@ fn unc(s: &str) -> bool {
     s.starts_with(r"\\")
 }
 fn storage_path(s: &str) -> R<()> {
-    if !unc(s) {
-        return winpath(s);
+    if !cfg!(windows) || !unc(s) {
+        return local_path(s);
     }
     let parts: Vec<_> = s[2..].split('\\').collect();
     if parts.len() < 3
@@ -47,7 +47,7 @@ fn validate_remote(j: &Job) -> R<()> {
             "请填写 SFTP 绝对路径，如 /Users/me/Documents 或 /D:/Projects，不带末尾斜杠".into(),
         );
     }
-    winpath(&j.identity)?;
+    local_path(&j.identity)?;
     if j.fingerprint.len() != 50 || !j.fingerprint.starts_with("SHA256:") {
         return Err("请填写对端 Ed25519 主机指纹，包含 SHA256: 前缀".into());
     }
@@ -56,9 +56,9 @@ fn validate_remote(j: &Job) -> R<()> {
 fn transfer(j: &Job, op: &str, folder: &str) -> R<String> {
     let mut req = json!(j);
     req["folder"] = json!(folder);
-    let exe = root().join("bin/backup-transfer.exe");
+    let exe = platform::helper("backup-transfer");
     if !exe.is_file() {
-        return Err("缺少 bin/backup-transfer.exe，请重新解压完整程序".into());
+        return Err("缺少传输工具，请重新解压完整程序".into());
     }
     output(proc(exe).env("BM_REQUEST", req.to_string()).arg(op))
 }
@@ -115,9 +115,6 @@ fn show_plain(j: &Job, s: &str) -> R<Value> {
     {
         return Err("此目录不存在或未完成".into());
     }
-    proc(Path::new(&std::env::var_os("SystemRoot").unwrap()).join("explorer.exe"))
-        .arg(p)
-        .spawn()
-        .map_err(err)?;
+    platform::open_dir(&p)?;
     Ok(Value::Null)
 }
