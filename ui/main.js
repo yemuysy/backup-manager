@@ -97,15 +97,15 @@ function incomingDialog(){
  dialog('打开外部仓库',`<p>适用于其他电脑通过发送工具创建的 Restic 仓库。普通日期目录请直接在资源管理器打开。</p>
  <label>显示名称</label>${input('externalName','','例如 Mac 文档')}
  <label>接收到的仓库　<small>选择含 config 的目录</small></label>${picker('externalRepo','','E:\\BackupManager\\Repositories\\MacDocs')}
- <label>本机 Restic 密码文件路径</label>${input('externalKey','','C:\\Users\\yemuy\\Desktop\\备份恢复密钥\\MacDocs.txt')}
+ <label>本机 Restic 密码文件路径</label>${input('externalKey','','C:\\Users\\alex\\Desktop\\备份恢复密钥\\MacDocs.txt')}
  <div class="hint">请从发送端单独取回密码文件。这里仅填写本机文件路径，请勿输入密码内容。接入后仅查看、校验和恢复，不创建备份计划。请在对端未写入或清理时读取。</div>`,cancel()+btn('incoming','验证并打开','primary'))
 }
 const plainBase='E:\\BackupManager\\Plain\\'
 const defaultBase=()=>val('storage')==='plain'?plainBase:repoBase
 function networkFields(f,frozen){
- return `<div class="fields"><div><label>对端局域网 IPv4</label>${input('host',f.host,'192.168.31.20','text',frozen?'disabled':'')}</div><div><label>SSH 端口</label>${input('port',f.port||22,'','number',frozen?'disabled':'min="1" max="65535"')}</div><div><label>SSH 用户</label>${input('user',f.user,'账号名','text',frozen?'disabled':'')}</div></div>
+ return `<div class="fields"><div><label>对端局域网 IPv4</label>${input('host',f.host,'192.168.1.20','text',frozen?'disabled':'')}</div><div><label>SSH 端口</label>${input('port',f.port||22,'','number',frozen?'disabled':'min="1" max="65535"')}</div><div><label>SSH 用户</label>${input('user',f.user,'账号名','text',frozen?'disabled':'')}</div></div>
  <label>对端目录　<small>Windows 可填 /D:/Projects</small></label>${input('src',f.src,'/Users/me/Documents','text',frozen?'disabled':'')}
- <label>本机 SSH 私钥路径　<small>只填路径，不要粘贴私钥内容</small></label>${input('identity',f.identity,'C:\\Users\\yemuy\\.ssh\\backup_ed25519')}
+ <label>本机 SSH 私钥路径　<small>只填路径，不要粘贴私钥内容</small></label>${input('identity',f.identity,'C:\\Users\\alex\\.ssh\\backup_ed25519')}
  <label>对端 Ed25519 主机指纹　<small>在对端核对后填写</small></label><div class="picker">${input('fingerprint',f.fingerprint,'SHA256:…')}${btn('probe','测试连接','test')}</div><p id="probeResult"></p>`
 }
 function storageField(f,mode,off,frozen){

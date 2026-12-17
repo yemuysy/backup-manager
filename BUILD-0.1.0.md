@@ -4,7 +4,7 @@ Windows x64 本地管理器。Rust + Tauri 2 + 系统 WebView2，前端为 ui/ �
 
 ## 在 Ubuntu 交叉编译
 
-本机已安装 Rust 稳定版、Windows GNU 目标、mingw-w64 x86-64 POSIX C/C++ 编译器。项目位于 /root/workspace/playground/backup-manager。
+构建机需要 Rust 稳定版、Windows GNU 目标、mingw-w64 x86-64 POSIX C/C++ 编译器。项目位于 /root/workspace/playground/backup-manager。
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
