@@ -19,3 +19,4 @@ test-data/
 *.vhdx
 *.tar
 *.zip
+/release/
