@@ -1,30 +1,39 @@
-# 备份管理器 0.1.0
+# 备份管理器 0.2.0
 
-Windows x64 本地管理器。Rust + Tauri 2 + 系统 WebView2，前端为 ui/ 中的原生 HTML、CSS、JavaScript。可执行程序、WebView2Loader.dll 与 bin 目录必须放在一起。运行和恢复流程见同包的中文说明。
+以 Windows 为管理端。Rust + Tauri 2 + WebView2。transfer/ 是独立的 Go SFTP 数据传输工具，提供 Windows、macOS 和 Linux 构建。旧版功能及 Restic 0.20.0 固定文件摘要见 BUILD-0.1.0.md。使用方法见《局域网备份指南》和《备份任务配置示例》。
 
-## 在 Ubuntu 交叉编译
+## 构建
 
-本机已安装 Rust 稳定版、Windows GNU 目标、mingw-w64 x86-64 POSIX C/C++ 编译器。项目位于 /root/workspace/playground/backup-manager。
+本地 Git 仓库位于 Ubuntu 的 /root/workspace/playground/backup-manager。版本标签 v0.1.0、v0.2.0。构建机需要 Rust 的 x86_64-pc-windows-gnu 目标与 MinGW、Go 1.27.5 和 Linux 基础工具。
 
 ```bash
-rustup target add x86_64-pc-windows-gnu
-cargo build --locked --release --target x86_64-pc-windows-gnu
+set -eu
+cargo build --release --locked --target x86_64-pc-windows-gnu
 out=target/x86_64-pc-windows-gnu/release
-mkdir -p dist/bin
+mkdir -p dist/bin dist/Senders
 cp "$out/backup-manager.exe" dist/BackupManager.exe
 cp "$out/WebView2Loader.dll" dist/
 cp engine.sh dist/bin/
+cp 局域网备份指南.md dist/
+cp transfer/NOTICES.txt dist/Senders/
+cd transfer
+go mod verify
+go test ./...
+for target in windows/amd64 linux/amd64 darwin/arm64 darwin/amd64
+do
+  name=backup-transfer-${target%/*}-${target#*/}
+  if [ "$target" = windows/amd64 ]; then name="$name.exe"; fi
+  CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -ldflags="-s -w" -trimpath -o "../dist/Senders/$name" .
+done
+cd ..
+cp dist/Senders/backup-transfer-windows-amd64.exe dist/bin/backup-transfer.exe
 ```
 
-把发行包 bin/ 下的 restic.exe、restic-linux 和 RESTIC-LICENSE.txt 一并放到 dist/bin/。依赖使用 [Restic 0.20.0 官方发布](https://github.com/restic/restic/releases/tag/v0.20.0) 中的 windows_amd64 与 linux_amd64，解压后核对 SHA-256。
+按 BUILD-0.1.0.md 校验并放入 restic.exe、restic-linux、RESTIC-LICENSE.txt。保留 engine.sh 的 LF 换行。正式版不启用 qa。勿将真实任务、密钥、登录数据和仓库提交到 Git。
 
-- restic.exe  2683EB2B061F11568B9132AC0242F183BA4B3A0ED7630F1186A57E889C82A0E2
-- restic-linux  C109579D3A1A4D26094BEF5400AC5645FCEB1043414C05F51B8FB48272001C72
+## 测试与边界
 
-## 维护
-
-- src/main.rs 管理任务、路径校验、计划、快照、日志和恢复。src/keys.rs 生成桌面副本并接入仓库。src/app.rs 提供 Tauri 调用入口。
-- 计划任务调用 BackupManager.exe --job 任务编号。只应由本程序保存任务时注册。程序不主动作系统开机启动。
-- engine.sh 使用 Linux 原生 Restic 读取 Linux 目录。文件请保持 LF 换行。
-- 正式版不启用 qa 功能。该功能依赖开发机临时目录和测试 Compose 项目，以程序旁的 sandbox-qa 为工作目录，测试用的临时数据、容器及可执行文件不在源码包内。不要把测试版当正式版分发。
-- 已用临时样例验证 Windows 与 WSL 目录、Compose 项目备份和恢复、旧版本恢复、校验、接入、错误密码、跳过停止的 WSL。没有对真实 Ubuntu 整机导出或按日历触发的任务做端到端测试。
+- transfer/main_test.go 使用只监听回环地址的临时 SSH 服务，主机密钥和客户端密钥每次重新生成，SFTP 目录完全在内存中。测试包含错误指纹、明文校验与文件篡改、加密流的归档与解包、路径穿越拒绝。设置 TEST_EXE 和 TEST_RESTIC 为同平台的可执行文件绝对路径，可增加连续两次加密发送测试。
+- 开发机通过 qa 构建及临时 fixture 执行 --test-lan、--test 和 --ui-test。测试版受路径限制，不可用于用户备份。Windows 与 Linux 已做本机样例测试。macOS、真实 NAS、不同机器、云盘客户端、整机导出和日历触发尚未做端到端测试。
+- 加密拉取流式写入 Restic 的 files.tar，解包使用受限根目录，仅接受普通文件和目录。普通副本逐文件 SHA-256 验证并在成功后改名。外部仓库不负责轮转或清理，读取时请避免并发写入。发送端默认使用 Restic 加密，SSH 只接受匹配的主机指纹和密钥认证。
+- 接入云盘的方式是本地同步目录。SMB 使用 Windows 自身的连接和授权。本程序不会自动开放网络服务或防火墙。
