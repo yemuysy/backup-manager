@@ -12,7 +12,7 @@
 
 ## Push from the source with the Rust sender
 
-Give the receiving account write access to a dedicated destination. Use the matching sender archive or the desktop application's `bin` folder. The standalone sender needs Restic on PATH or an explicit `-restic` path for encrypted uploads. Replace the address, fingerprint and paths below. Keep the password file offline as well.
+Give the receiving account write access to a dedicated destination. Use the desktop application's `bin` folder or unpack the matching sender archive and rename the executable to `backup-transfer` (`backup-transfer.exe` on Windows). The standalone sender needs Restic on PATH or an explicit `-restic` path for encrypted uploads. Replace the address, fingerprint and paths below. Keep the password file offline as well.
 
 ```sh
 ./backup-transfer push -host 192.168.1.20 -port 22 -user backup \

@@ -1,0 +1,72 @@
+# Backup Manager 备份管理器
+
+[English](README.md) · [下载](https://github.com/yemuysy/backup-manager/releases) · [任务示例](docs/examples.zh-CN.md) · [局域网指南](docs/network.zh-CN.md) · [恢复指南](docs/recovery.zh-CN.md)
+
+把工作目录备份到另一块盘，从局域网电脑拉取文件，或为 Docker Compose 项目创建快照。可以在同一窗口查看历史版本，恢复到独立目录。
+
+从 0.3 版起，Windows、macOS 和 Linux 都提供完整桌面应用。任务引擎和传输工具使用 Rust，保留原有简体中文界面。Tauri 2 在本机加载随程序分发的界面，无需启动网页服务器。
+
+## 下载安装
+
+打开 [v0.3.0 发布页](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.0) 的 **Assets**。下载以 **BackupManager** 开头的桌面包，用 `SHA256SUMS.txt` 核对文件摘要。以 **backup-transfer** 开头的独立包只包含命令行发送工具和指南。
+
+| 系统 | 文件标识 | 使用方法 |
+| --- | --- | --- |
+| Windows x64 | `Setup-x64.exe` 或 `windows-x64.zip` | 运行安装程序，或完整解压后打开 `BackupManager.exe`。需要 WebView2。 |
+| Apple 芯片 Mac | `macOS-arm64.dmg` | 将应用拖入「应用程序」后再启动。 |
+| Intel Mac | `macOS-amd64.dmg` | 使用 Intel 版本，复制到「应用程序」。 |
+| Linux x86-64 或 ARM64 | `linux-amd64` 或 `linux-arm64` | 安装 DEB，或解压 tar.gz 后运行 `./BackupManager/backup-manager`。 |
+
+Linux 包基于 Ubuntu 24.04 构建，依赖 GTK 3、WebKitGTK 4.1 和 xdg-utils。旧发行版可能缺少兼容的运行库。Windows 包未签名，macOS 使用临时签名，未经 Apple 公证。若系统拦截安装，请遵循所在组织的安全要求。请保留程序自带的 `bin` 目录。
+
+## 第一次备份和恢复
+
+1. 在测试目录中放入一个文本文件。在首页点击「更改位置」，选择另一块盘上的现有目录，避开源目录和程序目录。
+2. 建立本机目录任务，使用加密模式、手动执行，保留份数选 **0**。保存后点击「立即备份」。
+3. 将桌面「备份恢复密钥」下对应任务的整个子目录另存到安全的离线设备。**恢复密码.txt 含明文密码**，请检查桌面是否正在同步到云盘。密钥和仓库要分开保存。
+4. 修改测试文件，再备份一次。进入「历史快照」校验仓库，将旧版恢复到独立位置。比对文件后再启用定时计划。
+
+## 支持的任务
+
+| 任务 | 平台 | 行为 |
+| --- | --- | --- |
+| 本机、挂载的 NAS 或同步目录 | 三端 | Restic 加密快照，或每次按日期保存可直接打开的完整副本 |
+| 局域网拉取 | 三端 | 通过 SFTP 连接内网 IPv4，使用 SSH 私钥和已核实的主机指纹 |
+| 局域网推送 | 三端独立发送工具 | 从源电脑主动写入 SFTP 服务器 |
+| Docker Compose | Linux 和 macOS 直接运行，Windows 在 WSL 内运行 | 短暂停止正在运行的项目容器，备份项目目录，再尝试启动这些容器 |
+| WSL 目录与整机导出 | Windows | 需要已启动的发行版，整机导出仅手动运行 |
+
+Compose 任务只覆盖项目目录中的文件。命名卷、外部数据库、项目外的挂载目录需要单独导出。云盘通过本地同步目录接入。软件不会自动开通云盘服务或 SSH 服务。
+
+计划任务分别使用 Windows 任务计划程序、macOS 用户级 launchd 和 Linux 用户级 systemd 定时器。请保持程序路径稳定，执行时需具备相应用户会话、文件权限、挂载盘和服务。具体见[任务示例](docs/examples.zh-CN.md)。
+
+## 从源码构建
+
+准备稳定版 Rust 和对应平台的 [Tauri 系统依赖](https://v2.tauri.app/start/prerequisites/)。打包还需要 Node.js 以及[工作流](.github/workflows/release.yml)中的原生工具。Windows 使用 Git Bash。
+
+```sh
+cargo test --workspace --locked
+cargo build --workspace --locked --release
+bash scripts/package.sh preview-local
+```
+
+打包脚本下载并校验 Restic 0.20.0，使用临时数据验证备份和恢复，在 `release/` 中生成桌面包和发送端包。再次打包前请移走旧产物。单独执行 Cargo 构建时，需自行将配套工具放入程序旁的 `bin/`。请勿分发启用了 `qa` 的测试版。
+
+```text
+src/
+  main.rs          任务校验、快照、保留与恢复
+  app.rs           桌面命令与定时任务入口
+  keys.rs          恢复密钥和重新接入
+  network.rs       传输工具调用
+  platform/        Windows、macOS、Linux 与 Unix 公共逻辑
+transfer/src/      Rust SFTP 客户端、发送、归档与副本校验
+ui/                内嵌 HTML、CSS 和 JavaScript
+engine.sh          Windows 调用 WSL 的辅助脚本
+scripts/           各平台打包和安装配置
+docs/              中英文说明与用例
+.github/workflows/ 五组构建和标签自动发布
+```
+
+推送匹配版本的标签（如 `v0.3.0`）后，工作流检查五组产物的校验和，再自动发布到 GitHub Releases。手动运行仅生成预览产物。
+
+桌面端和发送端共用 Cargo 工作区，无需 Go 工具链。[Restic](https://github.com/restic/restic) 是单独随包分发的第三方程序，遵循 [BSD 2-Clause 许可证](scripts/RESTIC-LICENSE.txt)。

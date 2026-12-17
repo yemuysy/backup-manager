@@ -3,7 +3,7 @@ run-name: Package ${{ github.ref_name }} · ${{ github.event_name }}
 
 on:
   push:
-    branches: [refactor/rust-desktop-v0.3]
+    branches: ['refactor/**']
     tags:
       - 'v*'
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: package-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   build:
@@ -79,6 +79,21 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           remote=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
           [[ "$remote" == "$GITHUB_SHA" ]] || { echo "Tag changed during build"; exit 1; }
-          opts=(--verify-tag --generate-notes --title "Backup Manager $TAG")
+          notes=$(cat <<EOF
+          ## Desktop downloads
+
+          | Platform | File to choose |
+          | --- | --- |
+          | Windows x64 | [Installer](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-Setup-x64.exe) or [portable ZIP](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-windows-x64.zip) |
+          | macOS | [Apple silicon](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-macOS-arm64.dmg) or [Intel](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-macOS-amd64.dmg) |
+          | Linux x86-64 | [DEB](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-linux-amd64.deb) or [tar.gz](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-linux-amd64.tar.gz) |
+          | Linux ARM64 | [DEB](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-linux-arm64.deb) or [tar.gz](https://github.com/$GH_REPO/releases/download/$TAG/BackupManager-$TAG-linux-arm64.tar.gz) |
+
+          The desktop interface is in Simplified Chinese. The separate backup-transfer files are command-line senders. Windows binaries are unsigned. macOS builds are ad hoc signed and have not been notarized.
+
+          [English guide](https://github.com/$GH_REPO/blob/$TAG/README.md) · [简体中文](https://github.com/$GH_REPO/blob/$TAG/README.zh-CN.md) · [Examples](https://github.com/$GH_REPO/blob/$TAG/docs/examples.md) · [Checksums](https://github.com/$GH_REPO/releases/download/$TAG/SHA256SUMS.txt)
+          EOF
+          )
+          opts=(--verify-tag --notes "$notes" --title "Backup Manager $TAG")
           if [[ "$TAG" == *-* ]]; then opts+=(--prerelease); fi
           gh release create "$TAG" "${opts[@]}" ./*.exe ./*.zip ./*.tar.gz ./*.dmg ./*.deb SHA256SUMS.txt
