@@ -54,6 +54,17 @@ esac
 cp scripts/RESTIC-LICENSE.txt "$bin/"
 cp README*.md "$app/"
 cp -r docs "$app/"
+if [[ $os == windows ]];then
+  nsis="/c/Program Files (x86)/NSIS/makensis.exe"
+  installer="$out/BackupManager-$tag-Setup-x64.exe"
+  make_installer() {
+    local source=$1 output=$2
+    MSYS2_ARG_CONV_EXCL="*" "$nsis" -V2 -INPUTCHARSET UTF8 "-DTAG=$tag" "-DSOURCE=$(cygpath -w "$source")" "-DOUTPUT=$(cygpath -w "$output")" "$(cygpath -w "$PWD/scripts/windows.nsi")"
+    test -s "$output"
+  }
+  # Check native NSIS paths and recursive includes before compiling Rust.
+  make_installer "$app" "$tmp/installer-check.exe"
+fi
 node --check ui/main.js
 bash -n engine.sh
 cargo test --workspace --locked --release
@@ -76,8 +87,7 @@ cp "$build/backup-transfer$ext" "$tmp/sender/backup-transfer-$os-$arch$ext"
 cp docs/network*.md "$tmp/sender/"
 if [[ $os == windows ]];then
   cp "$build/backup-manager.exe" "$app/BackupManager.exe"
-  nsis="/c/Program Files (x86)/NSIS/makensis.exe"
-  "$nsis" -V2 "-DTAG=$tag" "-DSOURCE=$(cygpath -m "$app")" "-DOUTPUT=$(cygpath -m "$out")/BackupManager-$tag-Setup-x64.exe" scripts/windows.nsi
+  make_installer "$app" "$installer"
   (cd "$tmp" && 7z a -tzip "$out/BackupManager-$tag-windows-x64.zip" BackupManager)
   (cd "$tmp/sender" && 7z a -tzip "$out/backup-transfer-windows-amd64-$tag.zip" ./*)
 else
@@ -101,8 +111,17 @@ else
     for f in "$contents/Resources/bin/restic" "$contents/Resources/bin/backup-transfer" "$image/Backup Manager.app";do codesign --force --sign - "$f";done
     codesign --verify --deep --strict "$image/Backup Manager.app"
     ln -s /Applications "$image/Applications"
-    hdiutil create -volname "Backup Manager" -srcfolder "$image" -format UDZO "$out/BackupManager-$tag-macOS-$arch.dmg"
-    hdiutil verify "$out/BackupManager-$tag-macOS-$arch.dmg"
+    # macOS may hold the temporary disk image open while indexing it.
+    # Only copy a successfully verified image into the release directory.
+    for attempt in 1 2 3 4 5; do
+      dmg="$tmp/attempt-$attempt.dmg"
+      if hdiutil create -fs HFS+ -volname "Backup Manager" -srcfolder "$image" -format UDZO "$dmg" && hdiutil verify "$dmg"; then
+        cp "$dmg" "$out/BackupManager-$tag-macOS-$arch.dmg"
+        break
+      fi
+      if [[ $attempt == 5 ]]; then echo 'Failed to create a verified disk image' >&2; exit 1; fi
+      sleep "$((attempt * 5))"
+    done
   else
     cp "$build/backup-manager" "$app/backup-manager"
     chmod +x "$app/backup-manager" "$bin/restic" "$bin/backup-transfer"

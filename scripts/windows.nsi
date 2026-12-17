@@ -33,7 +33,7 @@ FunctionEnd
 Section "Backup Manager"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File /r "${SOURCE}/*"
+  File /r "${SOURCE}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Backup Manager.lnk" "$INSTDIR\BackupManager.exe"
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "Backup Manager"
