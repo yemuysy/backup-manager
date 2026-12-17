@@ -65,7 +65,7 @@ fn reconnect(x: &Value) -> R<Value> {
         j.distro = d.into()
     }
     validate(&j)?;
-    if j.plain {
+    if j.plain || j.kind == "incoming" {
         return Err("请选择加密任务密钥".into());
     }
     let mut all = jobs()?;

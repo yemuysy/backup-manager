@@ -87,6 +87,9 @@ fn action(op: &str, x: Value) -> R<Value> {
         _ => (),
     }
     let _lock = lock()?;
+    if op == "incoming" {
+        return incoming(&x);
+    }
     if op == "reconnect" {
         return reconnect(&x);
     }
@@ -119,7 +122,14 @@ async fn invoke_task(op: String, x: Value) -> R<Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let protect = matches!(
             op.as_str(),
-            "backup" | "restore" | "check" | "save" | "remove" | "reconnect" | "keycopy"
+            "backup"
+                | "restore"
+                | "check"
+                | "save"
+                | "remove"
+                | "reconnect"
+                | "keycopy"
+                | "incoming"
         );
         if protect {
             ACTIVE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

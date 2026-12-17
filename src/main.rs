@@ -269,11 +269,16 @@ fn validate(j: &Job) -> R<()> {
     }
     if !matches!(
         j.kind.as_str(),
-        "win" | "wsl" | "compose" | "export" | "sftp"
+        "win" | "wsl" | "compose" | "export" | "sftp" | "incoming"
     ) {
         return Err("未知任务类型".into());
     }
-    if j.kind == "win" {
+    if j.kind == "incoming" {
+        winpath(&j.identity)?;
+        if j.period != "manual" || j.enabled {
+            return Err("外部仓库仅供恢复".into());
+        }
+    } else if j.kind == "win" {
         storage_path(&j.src)?;
     } else if j.kind == "sftp" {
         validate_remote(j)?;
@@ -375,6 +380,9 @@ fn update(mut j: Job, remove: bool) -> R<Value> {
     }
     all.retain(|x| x.id != j.id);
     if !remove {
+        if j.kind == "incoming" || old.as_ref().is_some_and(|o| o.kind == "incoming") {
+            return Err("外部仓库只能接入和恢复".into());
+        }
         validate(&j)?;
         if let Some(prev) = &old {
             if (prev.repo != j.repo
@@ -464,7 +472,15 @@ fn restic(j: &Job, op: &str, args: &[String], dest: &str) -> R<String> {
         c
     } else {
         let mut c = proc(root().join("bin/restic.exe"));
-        c.args(["--repo", &j.repo, "--password-file", &txt(&key(j))]);
+        let pass = if j.kind == "incoming" {
+            j.identity.clone()
+        } else {
+            txt(&key(j))
+        };
+        c.args(["--repo", &j.repo, "--password-file", &pass]);
+        if j.kind == "incoming" {
+            c.arg("--no-lock");
+        }
         if op == "win" {
             c.current_dir(&j.src);
         }
@@ -633,6 +649,9 @@ fn run(j: &Job, op: &str, x: &Value) -> R<Value> {
         "check" => "校验",
         _ => "快照",
     };
+    if j.kind == "incoming" && op == "backup" {
+        return Err("外部仓库仅供恢复".into());
+    }
     if (op == "backup" || linux(j)) && !running(j) {
         let msg = "发行版未运行，已跳过。请先手动打开 Ubuntu";
         if op != "snapshots" {

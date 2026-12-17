@@ -62,6 +62,44 @@ fn transfer(j: &Job, op: &str, folder: &str) -> R<String> {
     }
     output(proc(exe).env("BM_REQUEST", req.to_string()).arg(op))
 }
+// Existing repositories produced by a sender stay read-only in the manager.
+// Store the local password-file path, never its contents.
+fn incoming(x: &Value) -> R<Value> {
+    let mut j = Job::default();
+    j.kind = "incoming".into();
+    j.id = rid();
+    j.name = x["name"].as_str().unwrap_or("").to_owned();
+    j.repo = x["repo"].as_str().unwrap_or("").to_owned();
+    j.identity = x["identity"].as_str().unwrap_or("").to_owned();
+    j.enabled = false;
+    validate(&j)?;
+    if !Path::new(&j.repo).join("config").is_file() {
+        return Err("请选择含 config 的 Restic 仓库根目录".into());
+    }
+    if overlap(j.repo.as_ref(), j.identity.as_ref())? {
+        return Err("密码文件必须单独存放".into());
+    }
+    let mut all = jobs()?;
+    for prev in &all {
+        if prev.repo.eq_ignore_ascii_case(&j.repo) {
+            return Err("此仓库已接入".into());
+        }
+    }
+    let rows = snapshots(&j)?;
+    if rows.as_array().is_none_or(|a| a.is_empty()) {
+        return Err("校验失败或仓库没有快照".into());
+    }
+    let id = j.id.clone();
+    log(
+        &j,
+        "接收仓库",
+        "ok",
+        "仅允许查看、校验和恢复，保留本机密码文件路径",
+    );
+    all.push(j);
+    save(&all)?;
+    Ok(json!(id))
+}
 fn show_plain(j: &Job, s: &str) -> R<Value> {
     if !j.plain
         || s.len() != 26

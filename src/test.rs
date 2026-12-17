@@ -52,6 +52,23 @@ fn lan_smoke() -> R<()> {
             return Err("plain generated a key".into());
         }
         action("remove", arg)?;
+        if n == 0 {
+            let source = key(&serde_json::from_value(saved.clone()).map_err(err)?);
+            let imported = action(
+                "incoming",
+                json!({"name":"异机测试","repo":j.repo,"identity":txt(&source)}),
+            )?;
+            let incoming = json!({"id":imported});
+            if action("backup", incoming.clone()).is_ok() {
+                return Err("external should reject backup".into());
+            }
+            action("check", incoming.clone())?;
+            action(
+                "restore",
+                json!({"id":imported,"snapshot":rows[0]["id"],"target":txt(&d.join("imported"))}),
+            )?;
+            action("remove", incoming)?;
+        }
     }
     Ok(())
 }
