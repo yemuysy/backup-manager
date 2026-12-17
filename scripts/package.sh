@@ -28,7 +28,15 @@ fetch(){
     curl --proto '=https' --proto-redir '=https' --retry 4 -fsSL "https://github.com/restic/restic/releases/download/v0.20.0/$file" -o "$tmp/$file"
   fi
   echo "$2  $tmp/$file" | sha -c -
-  if [[ $file == *.zip ]];then unzip -p "$tmp/$file" '*.exe' > "$bin/$3";else bzip2 -dc "$tmp/$file" > "$bin/$3";fi
+  if [[ $os == windows ]];then
+    if [[ $file == *.zip ]];then
+      7z x -so "$tmp/$file" '*.exe' > "$bin/$3"
+    else
+      7z x -so "$tmp/$file" > "$bin/$3"
+    fi
+  else
+    bzip2 -dc "$tmp/$file" > "$bin/$3"
+  fi
   chmod +x "$bin/$3"
 }
 case "$os-$arch" in

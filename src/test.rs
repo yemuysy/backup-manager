@@ -75,6 +75,9 @@ fn lan_smoke() -> R<()> {
 #[cfg(all(windows, feature = "qa"))]
 fn smoke() -> R<()> {
     let d = root().join("test-data");
+    let fixture = std::env::var("BM_TEST_FIXTURE")
+        .map_err(|_| "Set BM_TEST_FIXTURE to an isolated WSL test folder")?;
+    linuxpath(&fixture)?;
     let distro = std::env::var("BM_TEST_DISTRO").unwrap_or_else(|_| "Ubuntu".into());
     if !txt(&data()).contains("sandbox-qa") || !txt(&root()).ends_with("app") {
         return Err("test guard".into());
@@ -105,9 +108,9 @@ fn smoke() -> R<()> {
             j.excludes = "node_modules".into();
         } else {
             j.src = if typ == "wsl" {
-                "/root/workspace/playground/backup-manager/qa/测试 源".into()
+                format!("{fixture}/测试 源")
             } else {
-                "/root/workspace/playground/backup-manager/qa/docker".into()
+                format!("{fixture}/docker")
             };
         }
         let v = action("save", json!(j))?;
@@ -145,7 +148,7 @@ fn smoke() -> R<()> {
         let target = if typ == "win" {
             txt(&dest)
         } else {
-            format!("/root/workspace/playground/backup-manager/qa/restore-{area}{typ}")
+            format!("{fixture}/restore-{area}{typ}")
         };
         let result = action("restore", json!({"id":id,"snapshot":sn,"target":target}))?;
         entry(&result.to_string());
@@ -172,9 +175,7 @@ fn smoke() -> R<()> {
             }
         }
         entry(&format!("{typ} verified"));
-        if typ != "wsl" {
-            action("remove", arg)?;
-        }
+        action("remove", arg)?;
         if typ == "win" {
             let id2 = action("reconnect", json!({"folder":txt(&desk()?.join(&id))}))?;
             if id2 != id
