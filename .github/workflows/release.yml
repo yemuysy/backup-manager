@@ -29,7 +29,7 @@ jobs:
       - name: Set up the Windows cross-compiler
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix zip unzip bzip2
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix zip unzip bzip2 nsis
           rustup target add x86_64-pc-windows-gnu
       - name: Build, test and package
         env:
@@ -68,4 +68,4 @@ jobs:
           [[ "$remote" == "$GITHUB_SHA" ]] || { echo "Tag changed during build"; exit 1; }
           opts=(--verify-tag --generate-notes --title "Backup Manager $TAG")
           if [[ "$TAG" == *-* ]]; then opts+=(--prerelease); fi
-          gh release create "$TAG" "${opts[@]}" ./*.zip ./*.tar.gz SHA256SUMS.txt
+          gh release create "$TAG" "${opts[@]}" ./*.exe ./*.zip ./*.tar.gz SHA256SUMS.txt

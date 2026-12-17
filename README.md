@@ -18,18 +18,21 @@
 
 | 你想做什么 | 运行环境 | 下载文件 |
 | --- | --- | --- |
-| 用图形界面创建任务、定时备份、检查快照和恢复 | Windows x64，需 WebView2 | `BackupManager-<版本>-windows-x64.zip` |
-| 从 Windows 主动发送 | Windows x64 | `backup-transfer-windows-amd64-<版本>.zip` |
-| 从 Mac 主动发送 | Apple 芯片 / Intel | `backup-transfer-darwin-arm64-<版本>.tar.gz` / `darwin-amd64` |
-| 从 Linux 主动发送 | x86-64 / ARM64 | `backup-transfer-linux-amd64-<版本>.tar.gz` / `linux-arm64` |
+| 双击安装图形管理器 | Windows x64，需 WebView2 | [下载 v0.2.1 安装程序 EXE](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/BackupManager-v0.2.1-Setup-x64.exe) |
+| 免安装图形管理器 | Windows x64，需 WebView2 | [下载 v0.2.1 便携 ZIP](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/BackupManager-v0.2.1-windows-x64.zip) |
+| 从 Windows 主动发送 | Windows x64 | [Windows x64](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/backup-transfer-windows-amd64-v0.2.1.zip) |
+| 从 Mac 主动发送 | Apple 芯片 / Intel | [Apple 芯片](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/backup-transfer-darwin-arm64-v0.2.1.tar.gz) / [Intel](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/backup-transfer-darwin-amd64-v0.2.1.tar.gz) |
+| 从 Linux 主动发送 | x86-64 / ARM64 | [Linux x64](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/backup-transfer-linux-amd64-v0.2.1.tar.gz) / [ARM64](https://github.com/yemuysy/backup-manager/releases/download/v0.2.1/backup-transfer-linux-arm64-v0.2.1.tar.gz) |
 
 **图形管理器目前只支持 Windows。** 发送工具是独立的命令行程序。只想让 Windows 拉取 Mac 或 NAS 的文件时，对端开启 SSH/SFTP 即可，无需安装发送工具。Windows 本地文件夹和 SFTP 任务不依赖 WSL。
 
 从 [Releases](https://github.com/yemuysy/backup-manager/releases) 下载对应平台的程序及 `SHA256SUMS.txt`。GitHub 自动生成的 Source code 只含源码。没有对应二进制包的历史标签可按下文自行构建。
 
+安装程序按当前用户安装到 `%LOCALAPPDATA%\Programs\BackupManager`，可从开始菜单打开。免安装版请完整解压后运行。两个版本共用当前用户的任务和密码目录。卸载前请停用计划任务，卸载程序保留配置、仓库和恢复密码。程序未使用商业代码签名，请先核对文件来源和 SHA-256。
+
 ## 五分钟试一次备份和恢复
 
-1. **准备样例。** 完整解压 Windows 包，保留 `bin` 和 `WebView2Loader.dll`。在一个新文件夹放两份测试文件，记住其中一份的内容。
+1. **准备样例。** 若用免安装版，完整解压 Windows 包，保留 `bin` 和 `WebView2Loader.dll`。在一个新文件夹放两份测试文件，记住其中一份的内容。
 2. **准备密钥目录。** 加密模式需要在当前用户桌面手动建立 `备份恢复密钥` 文件夹。仅允许受信任的账号读取，避免同步到云端。想先试普通副本可以跳过这一步。
 3. **建立任务。** 启动 `BackupManager.exe`，点「Windows 目录」。任务名填 `Demo`，选择测试文件夹，运行频率选「手动」，保留份数填 `0`。选择独立的空目录作为目标。没有 E 盘时，把自动填入的路径改成实际盘符。
 4. **备份两次。** 保存后点「立即备份」，等待日志显示成功。修改测试文件再备份一次，在「历史快照」确认有两个版本。
@@ -92,21 +95,27 @@ Docker 任务只覆盖项目目录。**外部数据库、目录外的绑定挂�
 
 Windows 计划任务支持每天、每周日和每月 1 日。用户需要已登录且电脑未休眠。Ubuntu 停止时会跳过相关任务，不主动启动 Ubuntu，错过后需手动补跑。Windows 目录任务自动排除 VHD、VHDX 和桌面恢复密钥目录。
 
+## 代码结构
+
+- [src/](src/) 使用 Rust 和 Tauri 连接桌面界面、Windows 计划任务、WSL 与 Restic。[ui/](ui/) 包含本地 HTML、CSS 和 JavaScript 界面。
+- [transfer/](transfer/) 使用 Go 实现独立的 SSH/SFTP 传输工具。它能跨平台编译，接收端无需安装桌面管理器。序列化归档、文件复制和校验集中在这里。
+- [engine.sh](engine.sh) 在 Linux 环境中协调 WSL 文件读取、Compose 停启和 Restic 操作。
+
 ## 从源码构建
 
-构建环境为 Linux x86-64 或 WSL Ubuntu。需要 Rust、MinGW-w64、Go（版本见 [go.mod](transfer/go.mod)）、Node.js、Git、curl、zip、unzip 和 bzip2。前端是原生 HTML、CSS、JavaScript，无需安装 npm 依赖。
+构建环境为 Linux x86-64 或 WSL Ubuntu。需要 Rust、MinGW-w64、Go（版本见 [go.mod](transfer/go.mod)）、Node.js、Git、curl、NSIS、zip、unzip 和 bzip2。前端是原生 HTML、CSS、JavaScript，无需安装 npm 依赖。
 
 ```bash
 git clone https://github.com/yemuysy/backup-manager.git
 cd backup-manager
 sudo apt-get update
-sudo apt-get install -y gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix zip unzip bzip2
+sudo apt-get install -y gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix zip unzip bzip2 nsis
 rustup target add x86_64-pc-windows-gnu
 bash scripts/package.sh preview-local
 (cd release && sha256sum --check SHA256SUMS.txt)
 ```
 
-[打包脚本](scripts/package.sh) 校验固定版本的 Restic，运行 Go 测试、脚本语法检查和 Rust 发布构建，将 Windows 整包与五个独立发送工具写入 `release/`。再次构建前请先移走上一次输出。仅开发发送工具可在 `transfer/` 下执行 `go test ./...` 和 `go build .`。
+[打包脚本](scripts/package.sh) 校验固定版本的 Restic，运行 Go 测试、脚本语法检查和 Rust 发布构建，将 Windows 安装程序、免安装包与五个独立发送工具写入 `release/`。再次构建前请先移走上一次输出。仅开发发送工具可在 `transfer/` 下执行 `go test ./...` 和 `go build .`。
 
 ### 发布
 

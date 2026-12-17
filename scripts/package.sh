@@ -62,12 +62,14 @@ cargo build --locked --release --target x86_64-pc-windows-gnu
 target="${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release"
 cp "$target/backup-manager.exe" "$app/BackupManager.exe"
 cp "$target/WebView2Loader.dll" "$app/"
+makensis -V2 "-DTAG=$tag" "-DSOURCE=$app" "-DOUTPUT=$out/BackupManager-$tag-Setup-x64.exe" scripts/windows.nsi
+test -s "$out/BackupManager-$tag-Setup-x64.exe"
 (cd "$tmp" && zip -qr "$out/BackupManager-$tag-windows-x64.zip" BackupManager)
 (
   cd "$out"
   for f in *.zip; do unzip -tq "$f"; done
   for f in *.tar.gz; do tar -tzf "$f" >/dev/null; done
-  sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+  sha256sum *.exe *.zip *.tar.gz > SHA256SUMS.txt
   sha256sum -c SHA256SUMS.txt
 )
 mkdir release
