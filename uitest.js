@@ -1,0 +1,30 @@
+(async function(){
+ const report={}; const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+ const click=async selector=>{document.querySelector(selector).click();await sleep(80)}
+ try{
+ for(let n=0;n<100&&!document.querySelector('.hero');n++)await sleep(100)
+ report.home=document.querySelector('.hero').innerText
+ report.width=document.querySelector('main').clientWidth
+ report.height=window.innerHeight
+ report.overflow=document.querySelector('main').scrollWidth-report.width
+ report.tiles=document.querySelectorAll('.quick button').length
+ for(let k of ['win','wsl','compose','export']){
+ await click(`[data-do=new][data-id="${k}"]`)
+ document.querySelector('#name').value='临时任务'
+ document.querySelector('#name').dispatchEvent(new Event('input',{bubbles:true}))
+ report[k]=[document.querySelector('.chosen').innerText,document.querySelector('#repo').value]
+ await click('#overlay [data-do=close]')
+ }
+ for(let p of ['jobs','logs','help','history']){
+ await click(p==='help'?'#helpBtn':`[data-do=nav][data-id="${p}"]`)
+ report[p]=document.querySelector('#view').innerText.slice(0,38)
+ }
+ for(let n=0;n<100&&document.querySelector('#snaps .spinner');n++)await sleep(100)
+ if(document.querySelector('[data-do=restore]')){
+ await click('[data-do=restore]')
+ report.restore=document.querySelector('.modal h2').innerText
+ }
+ report.error=document.querySelector('#toast').innerText
+ }catch(e){report.exception=String(e);report.content=document.body.innerText.slice(0,180)}
+ await window.__TAURI__.core.invoke('invoke_task',{op:'qaReport',x:report})
+})()
