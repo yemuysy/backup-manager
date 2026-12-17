@@ -12,6 +12,7 @@ use std::{
     time::Duration,
 };
 include!("keys.rs");
+include!("network.rs");
 type R<T> = Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -121,6 +122,12 @@ struct Job {
     time: String,
     keep: u32,
     enabled: bool,
+    plain: bool,
+    host: String,
+    user: String,
+    port: u16,
+    identity: String,
+    fingerprint: String,
 }
 impl Default for Job {
     fn default() -> Self {
@@ -136,6 +143,12 @@ impl Default for Job {
             time: "20:00".into(),
             keep: 0,
             enabled: true,
+            plain: false,
+            host: String::new(),
+            user: String::new(),
+            port: 22,
+            identity: String::new(),
+            fingerprint: String::new(),
         }
     }
 }
@@ -238,7 +251,13 @@ fn validate(j: &Job) -> R<()> {
     if !idok(&j.id) || j.name.trim().is_empty() || j.name.chars().count() > 60 {
         return Err("请填写 1 至 60 个字的任务名".into());
     }
-    winpath(&j.repo)?;
+    storage_path(&j.repo)?;
+    if linux(j) && unc(&j.repo) {
+        return Err("WSL 目录和 Docker 任务请使用本机盘符仓库".into());
+    }
+    if j.plain && (!matches!(j.kind.as_str(), "win" | "sftp") || j.keep != 0) {
+        return Err("普通文件夹模式仅支持 Windows 和 SFTP 来源，保留份数请设为 0".into());
+    }
     if j.keep > 10000 || j.keep == 1 {
         return Err("保留数量应为 0 或 2 至 10000".into());
     }
@@ -248,11 +267,16 @@ fn validate(j: &Job) -> R<()> {
     {
         return Err("检查计划时间".into());
     }
-    if !matches!(j.kind.as_str(), "win" | "wsl" | "compose" | "export") {
+    if !matches!(
+        j.kind.as_str(),
+        "win" | "wsl" | "compose" | "export" | "sftp"
+    ) {
         return Err("未知任务类型".into());
     }
     if j.kind == "win" {
-        winpath(&j.src)?;
+        storage_path(&j.src)?;
+    } else if j.kind == "sftp" {
+        validate_remote(j)?;
     } else {
         if j.distro.trim().is_empty()
             || j.distro.starts_with('-')
@@ -271,16 +295,26 @@ fn validate(j: &Job) -> R<()> {
 fn paths(j: &Job) -> R<()> {
     let dest = Path::new(&j.repo);
     if !cfg!(feature = "qa") && j.repo.to_lowercase().starts_with("e:") {
-        let parent = Path::new(r"E:\BackupManager\Repositories");
-        if !parent.is_dir()
-            || !resolve(dest)?.starts_with(resolve(parent)?)
-            || resolve(dest)? == resolve(parent)?
-        {
-            return Err("E 盘仓库必须位于 E:\\BackupManager\\Repositories 下的独立子目录".into());
+        let parent = if j.plain {
+            Path::new(r"E:\BackupManager\Plain")
+        } else {
+            Path::new(r"E:\BackupManager\Repositories")
+        };
+        if !resolve(dest)?.starts_with(resolve(parent)?) || resolve(dest)? == resolve(parent)? {
+            return Err(format!(
+                "E 盘任务必须使用 {} 下的独立子目录",
+                parent.display()
+            ));
         }
     }
-    if !Path::new(&j.repo[..3]).is_dir() {
+    if !unc(&j.repo) && !Path::new(&j.repo[..3]).is_dir() {
         return Err("目标盘未连接".into());
+    }
+    if !cfg!(feature = "qa") && overlap(dest, &desk()?)? {
+        return Err("不能将数据写入桌面恢复密钥目录".into());
+    }
+    if j.kind == "sftp" && overlap(dest, Path::new(&j.identity))? {
+        return Err("SSH 私钥必须放在备份目录之外".into());
     }
     if overlap(dest, &data())? || (!cfg!(feature = "qa") && overlap(dest, &root())?) {
         return Err("仓库不能与程序或密钥目录重叠".into());
@@ -346,10 +380,14 @@ fn update(mut j: Job, remove: bool) -> R<Value> {
             if (prev.repo != j.repo
                 || prev.kind != j.kind
                 || prev.src != j.src
-                || prev.distro != j.distro)
-                && key(prev).exists()
+                || prev.distro != j.distro
+                || prev.host != j.host
+                || prev.user != j.user
+                || prev.port != j.port
+                || prev.plain != j.plain)
+                && (key(prev).exists() || prev.plain)
             {
-                return Err("已有密钥的任务不能改换来源或仓库，请新建任务".into());
+                return Err("此任务的来源、保存方式或位置已固定，请新建任务".into());
             }
         }
         if fresh || j.enabled {
@@ -360,6 +398,7 @@ fn update(mut j: Job, remove: bool) -> R<Value> {
                 }
             }
             if !key(&j).exists()
+                && (!j.plain || fresh)
                 && Path::new(&j.repo).exists()
                 && fs::read_dir(&j.repo).map_err(err)?.next().is_some()
             {
@@ -397,6 +436,7 @@ fn update(mut j: Job, remove: bool) -> R<Value> {
 }
 fn running(j: &Job) -> bool {
     j.kind == "win"
+        || j.kind == "sftp"
         || distros(true)
             .iter()
             .any(|s| s.eq_ignore_ascii_case(&j.distro))
@@ -427,6 +467,9 @@ fn restic(j: &Job, op: &str, args: &[String], dest: &str) -> R<String> {
         c.args(["--repo", &j.repo, "--password-file", &txt(&key(j))]);
         if op == "win" {
             c.current_dir(&j.src);
+        }
+        if op == "sftp" {
+            c.env("BM_REQUEST", serde_json::to_string(j).map_err(err)?);
         }
         c
     };
@@ -484,6 +527,9 @@ fn init(j: &Job) -> R<()> {
     Ok(())
 }
 fn snapshots(j: &Job) -> R<Value> {
+    if j.plain {
+        return serde_json::from_str(&transfer(j, "list", "")?).map_err(err);
+    }
     if !Path::new(&j.repo).join("config").is_file() {
         return Ok(json!([]));
     }
@@ -494,9 +540,24 @@ fn snapshots(j: &Job) -> R<Value> {
 }
 fn backup(j: &Job) -> R<String> {
     paths(j)?;
+    if j.kind == "sftp" {
+        transfer(j, "probe", "")?;
+    }
+    if j.plain {
+        return transfer(j, "plain", "");
+    }
     init(j)?;
     let mut a = strs(&["backup", "--json", "--quiet", "--tag", &j.id]);
-    if j.kind == "export" {
+    if j.kind == "sftp" {
+        a.extend(strs(&[
+            "--stdin-from-command",
+            "--stdin-filename",
+            "files.tar",
+            "--",
+            &txt(&root().join("bin/backup-transfer.exe")),
+            "stream",
+        ]));
+    } else if j.kind == "export" {
         a.extend(strs(&[
             "--stdin-from-command",
             "--stdin-filename",
@@ -585,10 +646,12 @@ fn run(j: &Job, op: &str, x: &Value) -> R<Value> {
     let res = (|| -> R<String> {
         match op {
             "backup" => backup(j),
+            "check" if j.plain => transfer(j, "verify", ""),
             "check" => {
                 restic(j, "check", &strs(&["check", "--read-data"]), "--")?;
                 Ok("已验证仓库结构和全部备份数据".into())
             }
+            "restore" if j.plain => Err("普通文件夹请直接打开并复制需要的文件".into()),
             "restore" => {
                 let id = x["snapshot"].as_str().unwrap_or_default();
                 if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -619,6 +682,10 @@ fn run(j: &Job, op: &str, x: &Value) -> R<Value> {
                     txt(&dir)
                 };
                 restic(j, "restore", &strs(&["restore", id]), &folder)?;
+                if j.kind == "sftp" {
+                    transfer(j, "extract", &folder)?;
+                    fs::remove_file(Path::new(&folder).join("files.tar")).map_err(err)?;
+                }
                 Ok(format!("已恢复并校验：{folder}"))
             }
             _ => Err("不支持的操作".into()),

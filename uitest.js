@@ -8,10 +8,13 @@
  report.height=window.innerHeight
  report.overflow=document.querySelector('main').scrollWidth-report.width
  report.tiles=document.querySelectorAll('.quick button').length
- for(let k of ['win','wsl','compose','export']){
+ for(let k of ['win','sftp','wsl','compose','export']){
  await click(`[data-do=new][data-id="${k}"]`)
  document.querySelector('#name').value='临时任务'
  document.querySelector('#name').dispatchEvent(new Event('input',{bubbles:true}))
+ if(k==='sftp'||k==='win'){
+ const el=document.querySelector('#storage');el.value='plain';el.dispatchEvent(new Event('change',{bubbles:true}));report[k+'Plain']=document.querySelector('#repo').value
+ }
  report[k]=[document.querySelector('.chosen').innerText,document.querySelector('#repo').value]
  await click('#overlay [data-do=close]')
  }

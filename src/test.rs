@@ -1,4 +1,61 @@
 #[cfg(feature = "qa")]
+fn lan_smoke() -> R<()> {
+    if !txt(&root()).contains("work\\app") {
+        return Err("test location".into());
+    }
+    let d = root().join("test-data").join(rid());
+    fs::create_dir_all(&d).map_err(err)?;
+    let info = fs::read_to_string(root().join("bridge")).map_err(err)?;
+    let params: Vec<_> = info.lines().collect();
+    let mut j = Job::default();
+    j.kind = "sftp".into();
+    j.name = "远程样例".into();
+    j.src = "/Users/test/项目".into();
+    j.host = "127.0.0.1".into();
+    j.port = params[0].parse().map_err(err)?;
+    j.fingerprint = params[1].into();
+    j.user = "test".into();
+    j.identity = params[2].into();
+    action("probe", json!(j))?;
+    for n in 0..3 {
+        j.id = "".into();
+        j.repo = txt(&d.join(format!("存档 {n}")));
+        j.plain = n != 0;
+        if n == 2 {
+            j.kind = "win".into();
+            j.src = txt(&d.join("本机"));
+            fs::create_dir_all(&j.src).map_err(err)?;
+            fs::write(Path::new(&j.src).join("abc.txt"), "local").map_err(err)?;
+        }
+        let saved = action("save", json!(j))?;
+        let id = saved["id"].as_str().unwrap();
+        let arg = json!({"id":id});
+        action("backup", arg.clone())?;
+        action("backup", arg.clone())?;
+        let rows = action("snapshots", arg.clone())?;
+        if rows.as_array().unwrap().len() != 2 {
+            return Err(format!("snapshot count {n}"));
+        }
+        action("check", arg.clone())?;
+        if !j.plain {
+            let result = action(
+                "restore",
+                json!({"id":id,"target":txt(&d.join("out")),"snapshot":rows[0]["id"]}),
+            )?;
+            let folder = result.as_str().unwrap().split('：').last().unwrap();
+            if fs::read_to_string(Path::new(folder).join("files/目录/hello.txt")).map_err(err)?
+                != "ok"
+            {
+                return Err("restore content".into());
+            }
+        } else if data().join("Keys").join(format!("{id}.txt")).exists() {
+            return Err("plain generated a key".into());
+        }
+        action("remove", arg)?;
+    }
+    Ok(())
+}
+#[cfg(feature = "qa")]
 fn smoke() -> R<()> {
     let d = root().join("test-data");
     let distro = std::env::var("BM_TEST_DISTRO").unwrap_or_else(|_| "Ubuntu".into());

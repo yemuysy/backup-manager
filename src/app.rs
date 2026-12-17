@@ -31,6 +31,14 @@ fn action(op: &str, x: Value) -> R<Value> {
     }
     let id = x["id"].as_str().unwrap_or("");
     match op {
+        "probe" => {
+            let j: Job = serde_json::from_value(x).map_err(err)?;
+            if j.kind != "sftp" {
+                return Err("需要 SFTP 来源".into());
+            }
+            validate_remote(&j)?;
+            return Ok(json!(transfer(&j, "probe", "")?));
+        }
         "state" => {
             let v = jobs()?;
             let drive = x["drive"].as_str().unwrap_or("E");
@@ -41,7 +49,7 @@ fn action(op: &str, x: Value) -> R<Value> {
                 .map(|j| j.id.clone())
                 .collect();
             return Ok(
-                json!({"tasks":v,"logs":logs(),"disk":disk(drive),"distros":distros(false),"running":distros(true),"data":txt(&data()),"keydir":txt(&k),"keys":keyed,"engine":root().join("bin/restic.exe").exists()&&root().join("bin/restic-linux").exists()}),
+                json!({"tasks":v,"logs":logs(),"disk":disk(drive),"distros":distros(false),"running":distros(true),"data":txt(&data()),"keydir":txt(&k),"keys":keyed,"engine":root().join("bin/restic.exe").exists()&&root().join("bin/restic-linux").exists()&&root().join("bin/backup-transfer.exe").exists()}),
             );
         }
         "pick" => {
@@ -49,7 +57,9 @@ fn action(op: &str, x: Value) -> R<Value> {
             return Ok(json!(s.trim_end_matches(['\r', '\n'])));
         }
         "open" => {
-            let p = if id == "keys" {
+            let p = if id == "program" {
+                root()
+            } else if id == "keys" {
                 desk()?
             } else if id == "data" {
                 data()
@@ -85,7 +95,13 @@ fn action(op: &str, x: Value) -> R<Value> {
     }
     let all = jobs()?;
     let job = all.iter().find(|j| j.id == id).ok_or("任务不存在")?;
+    if op == "showplain" {
+        return show_plain(job, x["snapshot"].as_str().unwrap_or(""));
+    }
     if op == "keycopy" {
+        if job.plain {
+            return Err("普通文件夹没有恢复密码".into());
+        }
         let p = publish_key(job)?;
         proc(Path::new(&std::env::var_os("SystemRoot").unwrap()).join("explorer.exe"))
             .arg(p)
@@ -157,6 +173,12 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     if args.len() == 3 && args[1] == "--job" {
         std::process::exit(if scheduled(&args[2]).is_ok() { 0 } else { 1 })
+    }
+    #[cfg(feature = "qa")]
+    if args.get(1).map(String::as_str) == Some("--test-lan") {
+        let r = lan_smoke();
+        fs::write(root().join("lan-result.txt"), format!("{:?}", r)).unwrap();
+        std::process::exit(if r.is_ok() { 0 } else { 1 })
     }
     #[cfg(feature = "qa")]
     if args.get(1).map(String::as_str) == Some("--test") {
