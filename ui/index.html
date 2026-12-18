@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Backup Manager</title><link rel="stylesheet" href="style.css"></head>
-<body><aside>
+<body><aside id="sidebar">
 <div class="brand"><img src="badge.png" alt=""><div><span id="brand"></span><small id="brandSub"></small></div></div>
 <div class="caption" id="workspace"></div><nav id="nav"></nav>
 <div class="bottom"><div class="status" id="status"></div>
@@ -10,9 +10,9 @@
 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
 <select id="language" aria-label="Language"><option id="systemLanguage" value="system"></option><option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option></select>
 </div>
-<div class="version">v0.3.1　·　Restic 0.20</div></div>
+<div class="version">v0.3.2　·　Restic 0.20</div></div>
 </aside>
-<main><header><h1 id="title"></h1><div id="actions"></div></header>
+<main><header><button id="toggle" class="toolbarIcon" data-do="toggle" aria-controls="sidebar" aria-expanded="true"></button><h1 id="title"></h1><div id="actions"></div></header>
 <div id="view"></div></main>
 <div id="overlay" hidden></div><div id="toast" role="status" hidden></div>
 <script src="i18n.js"></script><script src="main.js"></script></body></html>

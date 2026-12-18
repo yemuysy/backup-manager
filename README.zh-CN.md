@@ -12,9 +12,13 @@
 
 在「概览」点「更改位置」可指定新任务的默认目录。Windows 检测到 E 盘时默认建议 `E:\BackupManager`，也可以选择其他盘的子目录。没有 E 盘时和 macOS、Linux 一样，默认使用用户主目录下的 `BackupManager`。此设置不会迁移已有仓库。
 
+## 桌面界面操作
+
+点页面标题左边的按钮可以收起或展开侧栏。在「备份任务」和「运行日志」使用 Ctrl+F，macOS 使用 Command+F。任务列表支持查找任务名和路径，日志可按显示的内容过滤。展开「任务详情」查看来源和仓库。外观和减少动态效果跟随系统设置。没有操作在执行时可按 Esc 关闭弹窗。
+
 ## 下载安装
 
-打开 [v0.3.1 发布页](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.1) 的 **Assets**。下载以 **BackupManager** 开头的桌面包，用 `SHA256SUMS.txt` 核对文件摘要。以 **backup-transfer** 开头的独立包只包含命令行发送工具和指南。
+打开 [发布页](https://github.com/yemuysy/backup-manager/releases) 的 **Assets**。下载以 **BackupManager** 开头的桌面包，用 `SHA256SUMS.txt` 核对文件摘要。以 **backup-transfer** 开头的独立包只包含命令行发送工具和指南。
 
 | 系统 | 文件标识 | 使用方法 |
 | --- | --- | --- |
@@ -73,6 +77,6 @@ docs/              中英文说明与用例
 .github/workflows/ 五组构建和标签自动发布
 ```
 
-推送匹配版本的标签（如 `v0.3.1`）后，工作流检查五组产物的校验和，再自动发布到 GitHub Releases。手动运行仅生成预览产物。
+推送匹配版本的标签（如 `v0.3.2`）后，工作流检查五组产物的校验和，再自动发布到 GitHub Releases。手动运行仅生成预览产物。
 
 桌面端和发送端共用 Cargo 工作区，无需 Go 工具链。[Restic](https://github.com/restic/restic) 是单独随包分发的第三方程序，遵循 [BSD 2-Clause 许可证](scripts/RESTIC-LICENSE.txt)。

@@ -12,9 +12,13 @@ On first launch, **System default** selects Simplified Chinese for Chinese local
 
 Select **Change location** on Overview to set a default folder for new tasks. On Windows the initial suggestion is `E:\BackupManager` when E is available. Otherwise the app suggests `BackupManager` under your home directory, as it does on macOS and Linux. Changing this preference leaves existing repositories in place.
 
+## Navigate the desktop app
+
+Use the sidebar button next to the page title to show or hide navigation. In **Backup tasks** and **Activity**, use Ctrl+F on Windows or Linux, or Command+F on macOS. Search matches names and paths in the task list and visible activity text in the log. Expand **Task details** to see the source and repository. The app follows system appearance and reduced motion settings. Press Esc to close an idle dialog.
+
 ## Choose a download
 
-Open **Assets** on the [v0.3.1 release](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.1). Compare the file digest with `SHA256SUMS.txt` before installing. Choose **BackupManager** for the desktop app. The smaller **backup-transfer** archives contain only the command-line sender and its guide.
+Open **Assets** on the [releases page](https://github.com/yemuysy/backup-manager/releases). Compare the file digest with `SHA256SUMS.txt` before installing. Choose **BackupManager** for the desktop app. The smaller **backup-transfer** archives contain only the command-line sender and its guide.
 
 | System | Desktop package | Start here |
 | --- | --- | --- |
@@ -73,6 +77,6 @@ docs/              English and Simplified Chinese guides
 .github/workflows/ Build matrix and tag-triggered GitHub Releases
 ```
 
-Push a matching version tag such as `v0.3.1` to publish. Manual workflow runs create preview artifacts. The release job verifies checksums from all five builds before publishing.
+Push a matching version tag such as `v0.3.2` to publish. Manual workflow runs create preview artifacts. The release job verifies checksums from all five builds before publishing.
 
 The desktop and sender share a Cargo workspace. No Go toolchain is required. [Restic](https://github.com/restic/restic) is a separate third-party executable distributed under its [BSD 2-Clause license](scripts/RESTIC-LICENSE.txt).

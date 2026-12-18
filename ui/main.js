@@ -4,17 +4,23 @@ const e=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceA
 const api=(op,x={})=>window.__TAURI__.core.invoke("invoke_task",{op,x,language:locale})
 const paths={sftp:'M3 4h18v12H3zM8 20h8M12 16v4M6 10h12M9 7l-3 3 3 3M15 7l3 3-3 3',home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',jobs:'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',history:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',logs:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',help:'M3 5q4-3 9 0 5-3 9 0v15q-4-3-9 0-5-3-9 0zM12 5v15',plus:'M12 5v14M5 12h14',refresh:'M4 10a8 8 0 0 1 14-4l2 3M20 4v5h-5M20 14a8 8 0 0 1-14 4l-2-3M4 20v-5h5',win:'M2 7v-2a1 1 0 0 1 1-1h6l3 3h9v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 10h19',wsl:'M3 4h18v16H3zM7 9l3 3-3 3M13 15h4',compose:'M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5',export:'M4 4h16v6H4zM4 14h16v6H4zM7 7h1M7 17h1',arrow:'M7 17 17 7M7 7h10v10',next:'M9 5l7 7-7 7',run:'M7 4v16l13-8z',clock:'M12 3a9 9 0 1 0 .001 0M12 7v5l4 2',close:'M6 6l12 12M18 6 6 18',drive:'M3 13l3-9h12l3 9M3 13h18v7H3zM7 16.5h1M11 16.5h1',checked:'M4 12l5 5L20 6'}
 const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
-const art=`<svg class="art" viewBox="0 0 425 194" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-<defs><linearGradient id="line"><stop stop-color="#b4ebcc" stop-opacity="0"/><stop offset="1" stop-color="#b4ebcc" stop-opacity=".36"/></linearGradient><linearGradient id="top" x2="0.7" y2="1"><stop stop-color="#b5f1d7"/><stop offset="1" stop-color="#69bba1"/></linearGradient><linearGradient id="side"><stop stop-color="#40977e"/><stop offset="1" stop-color="#1e7567"/></linearGradient><g id="box">
-<path d="M-72 0V19Q-72 23-68 25L-6 53Q0 56 6 53L68 25Q72 23 72 19V0" fill="url(#side)" stroke="#84ccb1"/><path d="M0 34V54L69 24Q72 22 72 19L72 0" fill="#185c54"/>
-<path d="M-69 -4L-6 -32Q0 -35 6 -32L69 -4Q75 0 69 4L6 34Q0 37 -6 34L-69 4Q-75 0-69-4" fill="url(#top)" stroke="#d5f7e1"/>
-<path d="M-59 16L-28 30" stroke="#1f6c5c" stroke-width="3.6" stroke-linecap="round"/><path d="M45 22l12-5" stroke="#b4f6bb" stroke-width="3" stroke-linecap="round"/></g></defs>
-<g fill="none" stroke="url(#line)" stroke-width=".8">
-${Array.from({length:12},(_,i)=>`<path d="M-10 ${24+i*12}L220 ${145+i*12}L470 ${17+i*12}"/><path d="M50 ${i*12}L210 ${i*12-81}L470 ${i*12+52}"/>`).join('')}
-</g><g transform="translate(274 108)"><path d="M-108 0L0 -51 108 0 0 53Z" fill="#052d2d" opacity=".32" transform="translate(0,21)"/>
-<use href="#box"/><use href="#box" y="-26"/><use href="#box" y="-52"/>
-<g transform="translate(0 -52) scale(1 .54) rotate(-16)" fill="none" stroke="#217564" stroke-width="4.8" stroke-linecap="round"><path d="M-21 -6A22 22 0 1 1-18 13M-24-19L-22-4-9-6M0-12V0L9 6"/></g></g>
-<g fill="#a2dfbc"><circle cx="156" cy="84" r="3"/><circle cx="380" cy="57" r="3"/><circle cx="345" cy="160" r="2.8"/></g></svg>`
+const art=`<svg viewBox="0 0 90 84" class="driveArt" aria-hidden="true">
+ <defs>
+ <linearGradient id="top" x1=".07" y1=".23" x2=".86" y2=".9"><stop stop-color="#bec4cb"/><stop offset=".3" stop-color="#f5f6f8"/><stop offset=".7" stop-color="#d0d5dc"/><stop offset="1" stop-color="#a9b0b8"/></linearGradient>
+ <linearGradient id="edge"><stop stop-color="#7c8490"/><stop offset=".13" stop-color="#bac2cd"/><stop offset=".8" stop-color="#9ca2ae"/><stop offset="1" stop-color="#636976"/></linearGradient>
+ <linearGradient id="badge" x2=".25" y2="1"><stop stop-color="#50c4ff"/><stop offset="1" stop-color="#0766e9"/></linearGradient>
+ </defs>
+ <path d="M9 55 20 17Q21 12 27 12H63Q69 12 70 17L81 55V67Q81 73 74 73H16Q9 73 9 67Z" fill="url(#edge)" stroke="#777f8c"/>
+ <path d="M10 55 21 17Q22 13 27 13H63Q68 13 69 17L80 55Q81 61 74 61H16Q9 61 10 55Z" fill="url(#top)" stroke="#ffffff" stroke-width=".9"/>
+ <path d="M18 66.5H52" stroke="#686e79" stroke-width="2.5" stroke-linecap="round"/>
+ <circle cx="72" cy="66.5" r="2.2" fill="#474f5b"/><circle cx="72" cy="66.5" r="1.3" fill="#82ffc9"/>
+ <g transform="translate(45,37) scale(1,.85)"><circle r="17" fill="url(#badge)"/><path d="M-10 -5A11 11 0 1 1-9 7M-11 -11V-4H-4M0 -6V1L5 4" stroke="white" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>`
+paths.toggle='M3 5h18v14H3zM9 5v14'
+paths.search='M18 18l4 4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0'
+paths.home='M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'
+paths.wsl='M3 5h18v14H3zM7 9l3 3-3 3M13 15h4'
+paths.compose='M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5'
 let types, pages, words, plans
 function translateShell(){
  types={win:tr('windowsFolder'),sftp:tr('sftp'),wsl:tr('wslFolder'),compose:tr('docker'),export:tr('exportTask')},pages={home:tr('overview'),jobs:tr('tasks'),history:tr('snapshots'),logs:tr('logs'),help:tr('help')}
@@ -26,6 +32,9 @@ function translateShell(){
  $('language').setAttribute('aria-label',tr('language'))
  $('systemLanguage').textContent=tr('system')
  $('language').value=preference
+ $('toggle').innerHTML=icon('toggle',20)
+ $('toggle').title=tr('toggleSidebar')
+ $('toggle').setAttribute('aria-label',tr('toggleSidebar'))
  window.__TAURI__.core.invoke('set_language',{language:locale}).catch(console.warn)
 }
 function updateLanguage(selection){
@@ -100,29 +109,56 @@ function render(){
  $('helpBtn').innerHTML=icon('help')+tr('help');$('helpBtn').className=page==='help'?'active':''
  document.querySelector('aside button.active')?.setAttribute('aria-current','page')
  if(page!=='help')$('helpBtn').removeAttribute('aria-current')
- $('status').innerHTML=`<div><i class="dot ${S.engine?'good':''}"></i>${S.engine?tr('ready'):tr('missing')}</div><div><i class="dot ${S.running.length?'good':''}"></i>${windows()?('WSL '+(S.running.length?tr('running'):tr('stopped'))):e(S.platform)+tr('native')}</div>`
- $('actions').innerHTML=btn('refresh',tr('refresh'),'ghost','','refresh')+(page==='history'?btn('external',tr('openExternal'))+btn('import',tr('reconnect'),'primary','','plus'):page==='logs'||page==='help'?'':btn('new',tr('newTask'),'primary','win','plus'))
+ $('status').innerHTML=`<strong>${tr('sysStatus')}</strong><div><i class="dot ${S.engine?'good':''}"></i>${S.engine?tr('ready'):tr('missing')}</div><div><i class="dot ${S.running.length?'good':''}"></i>${windows()?('WSL '+(S.running.length?tr('running'):tr('stopped'))):e(S.platform)+tr('native')}</div>`
+ $('actions').innerHTML=btn('refresh',icon('refresh',17),'toolbarIcon')+(page==='history'?btn('external',tr('openExternal'))+btn('import',tr('reconnect'),'primary','','plus'):page==='logs'||page==='help'?'':btn('new',tr('newTask'),'primary','win','plus'))
+ const reload=$('actions').querySelector('[data-do=refresh]')
+ reload.title=tr('refresh')
+ reload.setAttribute('aria-label',tr('refresh'))
+ $('view').dataset.page=page
+ if(page==='jobs'||page==='logs'){
+   const hint=tr(page==='jobs'?'findTask':'findLogs')
+   $('actions').insertAdjacentHTML('afterbegin',`<label class="search">${icon('search',15)}<input type="search" id="query" aria-label="${hint}" placeholder="${hint}" value="${e(queries[page])}"></label>`)
+ }
  $('view').innerHTML=({home:home,jobs:tasks,logs:logview,history:historyView,help:help})[page]()
+ if($('query')){
+   $('view').insertAdjacentHTML('beforeend',`<div id="noMatch" hidden role="status">${empty('search',tr('noMatch'),tr('changeSearch'))}</div>`)
+   applySearch()
+ }
  $('current')?.setAttribute('aria-label',tr('tasks'))
  $('filter')?.setAttribute('aria-label',tr('allResults'))
 }
 function home(){
  let d=S.disk,free=d?size(d.free):tr('offline'),used=d?Math.max(.4,100*(1-d.free/d.total)):0
  let recent=S.tasks.slice().sort((a,b)=>(last(b)?.at||'').localeCompare(last(a)?.at||'')).slice(0,5)
- return `<div class="hero">${art}<div><div class="eyebrow">${icon('drive')}${tr('defaultLocation')}${e(S.platform)}</div>
- <div class="capacity"><strong>${free}</strong>${d?`<span>${tr('freeOf',{total:size(d.total)})}</span>`:''}</div>
- <div class="progress"><div style="width:${used}%"></div></div>
- <div class="baseRow">${btn('folder','<span>'+e(S.base)+'</span>'+icon('arrow',15),'','entry')}${btn('base',tr('changeLocation'))}</div></div></div>
- <div class="summary">${[['jobs',tr('tasks'),S.tasks.length],['clock',tr('scheduled'),S.tasks.filter(j=>j.enabled&&j.period!=='manual').length],['checked',tr('lastSuccess'),S.tasks.filter(j=>last(j)?.status==='ok').length]].map(([i,l,v])=>`<div class="stat">${icon(i,17)}<span>${l}</span><b>${v}</b></div>`).join('')}</div>
+ const percent=Math.round(used)
+ return `<section class="hero">
+  <div class="disk">${art}<div class="driveDetails">
+  <div class="baseRow"><h2>${tr('storageTitle')}</h2>${btn('base',tr('changeLocation'))}</div>
+  ${btn('folder','<span dir="auto">'+e(S.base)+'</span>'+icon('arrow',14),'pathLink','entry')}
+  ${d?`<div class="progress" aria-hidden="true"><div style="width:${used}%"></div></div>
+  <div class="capacity"><span>${tr('space',{free,total:size(d.total)})}</span><span>${tr('used',{percent})}</span></div>`:`<p class="offline">${free}</p>`}
+  </div></div>
+ <div class="summary">${[['jobs',tr('tasks'),S.tasks.length],['clock',tr('scheduled'),S.tasks.filter(j=>j.enabled&&j.period!=='manual').length],['checked',tr('lastSuccess'),S.tasks.filter(j=>last(j)?.status==='ok').length]].map(([i,l,v])=>`<div class="stat">${icon(i,17)}<span>${l}</span><b>${v}</b></div>`).join('')}</div></section>
  ${line(tr('quick'),windows()?btn('new',tr('exportWSL')+icon('next',14),'text','export'):btn('nav',tr('guide')+icon('next',14),'text','help'))}
- <div class="quick ${windows()?'':'unix'}">${[['win',tr('localHint')],['sftp',tr('sftpHint')],['wsl',tr('wslHint')],['compose',tr('dockerHint')]].filter(([k])=>windows()||k!=='wsl').map(([k,s])=>btn('new',`<div class="row">${ico(k)}<b>${types[k]}</b>${icon('arrow',16)}</div><small>${s}</small>`,'',k)).join('')}</div>
+ <div class="quick ${windows()?'':'unix'}">${[['win',tr('localHint')],['sftp',tr('sftpHint')],['wsl',tr('wslHint')],['compose',tr('dockerHint')]].filter(([k])=>windows()||k!=='wsl').map(([k,s])=>btn('new',`${ico(k)}<b>${types[k]}</b><small>${s}</small>${icon('next',15)}`,'',k)).join('')}</div>
  ${line(tr('recent'),btn('nav',tr('allTasks')+icon('next',14),'text','jobs'))}
  ${!recent.length?empty('history',tr('noTasks'),tr('noTasksHint')):`<div class="panel">${recent.map(j=>`<div class="item">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><span class="path">${e(join(j))}</span></div><small>${e(last(j)?.at||plan(j))}</small>${last(j)?tag(words[last(j).status],last(j).status):tag(tr('never'))}${j.kind==='incoming'?btn('see',tr('view'),'',j.id):btn('run',tr('backUp'),'',j.id,'run')}</div>`).join('')}</div>`}`
 }
+const queries={jobs:'',logs:''}
+function applySearch(){
+ const needle=queries[page].trim().toLocaleLowerCase()
+ const rows=document.querySelectorAll('#view .task,#view .log')
+ let visible=0
+ for(const row of rows){
+   row.hidden=!row.textContent.toLocaleLowerCase().includes(needle)
+   if(!row.hidden)visible++
+ }
+ $('noMatch').hidden=!rows.length||visible>0
+}
 function tasks(){
- return S.tasks.length?S.tasks.map(j=>`<div class="panel task"><div class="row">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><small>${types[j.kind]||tr('external')}　${j.plain?tr('plain'):tr('encrypted')}　${e(plan(j))}　${j.keep?tr('keep',{count:j.keep}):tr('keepAll')}</small></div>${last(j)?tag(words[last(j).status],last(j).status):tag(tr('never'))}</div>
- <div class="details"><p><span>${tr('source')}</span>${e(join(j))}</p><p><span>${tr('repository')}</span>${e(j.repo)}</p></div>
- <div class="row"><div class="flex">${j.kind==='incoming'?btn('remove',tr('remove'),'',j.id):btn('edit',tr('edit'),'',j.id)}${btn('folder',j.plain?tr('folder'):tr('repository'),'',j.id)}${keyed(j)?btn('keycopy',tr('recoveryKey'),'',j.id):''}</div><div class="flex">${btn('see',tr('snapshots'),'text',j.id)}${j.kind==='incoming'?'':btn('run',tr('backupNow'),'primary',j.id,'run')}</div></div></div>`).join(''):empty('jobs',tr('firstTask'),tr('firstTaskHint'),btn('new',tr('newTask'),'primary','win','plus'))
+ return S.tasks.length?'<div class="panel taskList">'+S.tasks.map(j=>`<div class="task"><div class="row">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><small>${types[j.kind]||tr('external')}　${j.plain?tr('plain'):tr('encrypted')}　${e(plan(j))}　${j.keep?tr('keep',{count:j.keep}):tr('keepAll')}</small></div>${last(j)?tag(words[last(j).status],last(j).status):tag(tr('never'))}</div>
+ <details class="taskInfo"><summary>${tr('showMore')}</summary><div class="details"><p><span>${tr('source')}</span>${e(join(j))}</p><p><span>${tr('repository')}</span>${e(j.repo)}</p></div></details>
+ <div class="row"><div class="flex">${j.kind==='incoming'?btn('remove',tr('remove'),'',j.id):btn('edit',tr('edit'),'',j.id)}${btn('folder',j.plain?tr('folder'):tr('repository'),'',j.id)}${keyed(j)?btn('keycopy',tr('recoveryKey'),'',j.id):''}</div><div class="flex">${btn('see',tr('snapshots'),'text',j.id)}${j.kind==='incoming'?'':btn('run',tr('backupNow'),'primary',j.id,'run')}</div></div></div>`).join('')+'</div>':empty('jobs',tr('firstTask'),tr('firstTaskHint'),btn('new',tr('newTask'),'primary','win','plus'))
 }
 function historyView(){
  if(!S.tasks.length)return empty('history',tr('noHistory'),tr('noHistoryHint'),btn('import',tr('reconnect')))
@@ -193,6 +229,7 @@ function edit(k,j){
 }
 document.addEventListener('input',ev=>{
  const id=ev.target.id
+ if(id==='query'){queries[page]=ev.target.value;applySearch();return}
  if(id==='name'&&$('repo').dataset.auto==='yes')$('repo').value=defaultBase()+val('name').replace(/[\\/:*?"<>|]/g,'_')
  if(id==='repo')$('repo').dataset.auto=val('repo')?'no':'yes'
  if(id==='keep')$('prune').hidden=!Number(val('keep'))
@@ -231,7 +268,14 @@ async function perform(op,x,title){
  }
 }
 document.addEventListener('keydown',ev=>{
- if($('overlay').hidden)return
+ if($('overlay').hidden){
+   if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='f'&&$('query')){
+     ev.preventDefault()
+     $('query').focus()
+     $('query').select()
+   }
+   return
+ }
  if(ev.key==='Escape'&&!waiting)close()
  if(ev.key!=='Tab')return
  const items=[...$('overlay').querySelectorAll('button:enabled,input:enabled,textarea:enabled,select:enabled,summary')].filter(x=>x.getClientRects().length)
@@ -250,6 +294,10 @@ document.addEventListener('click',async ev=>{
  waiting=true;b.disabled=true
  try{
  switch(a){
+ case 'toggle':{
+   const hidden=$('sidebar').hidden=!$('sidebar').hidden
+   $('toggle').setAttribute('aria-expanded',String(!hidden))
+   break}
  case 'nav':case 'help':page=id||'help';render();document.querySelector('main').scrollTop=0;document.querySelector('aside button.active')?.focus();break
  case 'refresh':await refresh();break
  case 'new':edit(id);break

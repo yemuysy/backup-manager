@@ -1,6 +1,16 @@
 'use strict'
 // Each entry contains English and Simplified Chinese, in that order.
 const messages = {
+  toggleSidebar: ["Toggle sidebar", "显示或隐藏侧边栏"],
+  findTask: ["Search tasks or paths", "搜索任务或路径"],
+  findLogs: ["Search activity", "搜索运行日志"],
+  noMatch: ["No matches", "没有匹配项"],
+  changeSearch: ["Try a different name, path or keyword.", "请尝试其他名称、路径或关键词。"],
+  space: ["{free} available of {total}", "可用 {free}，共 {total}"],
+  used: ["{percent}% used", "已用 {percent}%"],
+  storageTitle: ["Backup location", "备份位置"],
+  showMore: ["Task details", "任务详情"],
+  sysStatus: ["System status", "系统状态"],
   windowsFolder: ["Windows folder", "Windows 目录"],
   sftp: ["SFTP", "局域网 SFTP"],
   wslFolder: ["WSL folder", "WSL 目录"],
