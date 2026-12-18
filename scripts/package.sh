@@ -52,7 +52,7 @@ case "$os-$arch" in
 esac
 "$bin/restic$ext" version
 cp scripts/RESTIC-LICENSE.txt "$bin/"
-cp README*.md "$app/"
+cp README*.md LICENSE "$app/"
 cp -r docs "$app/"
 if [[ $os == windows ]];then
   nsis="/c/Program Files (x86)/NSIS/makensis.exe"
@@ -65,6 +65,7 @@ if [[ $os == windows ]];then
   # Check native NSIS paths and recursive includes before compiling Rust.
   make_installer "$app" "$tmp/installer-check.exe"
 fi
+node scripts/check.cjs
 node --check ui/main.js
 node scripts/test-languages.cjs
 bash -n engine.sh

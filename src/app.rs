@@ -255,7 +255,7 @@ fn main() {
         builder
     };
     builder
-        .invoke_handler(tauri::generate_handler![invoke_task, set_language])
+        .invoke_handler(tauri::generate_handler![versions::release_info,versions::release_task,invoke_task, set_language])
         .on_window_event(|w, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if ACTIVE.load(std::sync::atomic::Ordering::SeqCst) > 0 {

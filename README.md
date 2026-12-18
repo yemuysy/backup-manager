@@ -4,6 +4,22 @@
 
 Back up a folder to a second disk, pull files from a computer on your LAN, or take a snapshot of a Docker Compose project. Browse previous versions and restore into a new directory from the same desktop window.
 
+<!-- gallery -->
+
+[Download](https://github.com/yemuysy/backup-manager/releases/latest) · [All releases](https://github.com/yemuysy/backup-manager/releases)
+
+[![CI](https://github.com/yemuysy/backup-manager/actions/workflows/release.yml/badge.svg)](https://github.com/yemuysy/backup-manager/actions) [![Release](https://img.shields.io/github/v/release/yemuysy/backup-manager)](https://github.com/yemuysy/backup-manager/releases) [![MIT](https://img.shields.io/badge/license-MIT-25805f)](LICENSE)
+
+![Backup overview and recent jobs](docs/screenshots/en/overview.png)
+
+App interface shown with sample data.
+
+## Snapshot history and restore options
+
+![Snapshot history and restore options](docs/screenshots/en/detail.png)
+
+<!-- /gallery -->
+
 Version 0.3 brings the full desktop application to Windows, macOS and Linux. The interface supports English and Simplified Chinese. The Rust desktop application uses Tauri 2 and a bundled local interface. It runs without a browser tab or a web server.
 
 ## Language and storage
@@ -80,3 +96,11 @@ docs/              English and Simplified Chinese guides
 Push a matching version tag such as `v0.3.2` to publish. Manual workflow runs create preview artifacts. The release job verifies checksums from all five builds before publishing.
 
 The desktop and sender share a Cargo workspace. No Go toolchain is required. [Restic](https://github.com/restic/restic) is a separate third-party executable distributed under its [BSD 2-Clause license](scripts/RESTIC-LICENSE.txt).
+
+## Updates and recovery
+
+Open **Version & updates** in the sidebar to check stable releases on demand. The Windows x64 portable updater checks the archive against the SHA-256 digest published by GitHub. The digest is not a code signature. Finish active tasks, close the app, check the destination and type YES to replace the executable. Extract a full release separately when dependencies change.
+
+The previous executable is kept under Versions. Select Restore previous in the version dialog. If startup fails, exit all instances, save the current executable separately and copy the desired version back under its original filename. Rollback covers the main binary only. User files and settings are separate. No rollback exists on a fresh install.
+
+Main branch builds produce test packages. Push a matching vX.Y.Z tag to publish after required checks pass. Windows packages are unsigned. macOS packages use ad hoc signing without notarization.

@@ -4,6 +4,22 @@
 
 把工作目录备份到另一块盘，从局域网电脑拉取文件，或为 Docker Compose 项目创建快照。可以在同一窗口查看历史版本，恢复到独立目录。
 
+<!-- gallery -->
+
+[下载成品](https://github.com/yemuysy/backup-manager/releases/latest) · [全部版本](https://github.com/yemuysy/backup-manager/releases)
+
+[![CI](https://github.com/yemuysy/backup-manager/actions/workflows/release.yml/badge.svg)](https://github.com/yemuysy/backup-manager/actions) [![Release](https://img.shields.io/github/v/release/yemuysy/backup-manager)](https://github.com/yemuysy/backup-manager/releases) [![MIT](https://img.shields.io/badge/license-MIT-25805f)](LICENSE)
+
+![备份概览与最近任务](docs/screenshots/zh-CN/overview.png)
+
+桌面界面使用示例数据。
+
+## 历史快照和独立恢复入口
+
+![历史快照和独立恢复入口](docs/screenshots/zh-CN/detail.png)
+
+<!-- /gallery -->
+
 从 0.3 版起，Windows、macOS 和 Linux 都提供完整桌面应用。任务引擎和传输工具使用 Rust，支持中英文切换。Tauri 2 在本机加载随程序分发的界面，无需启动网页服务器。
 
 ## 语言与默认备份位置
@@ -80,3 +96,11 @@ docs/              中英文说明与用例
 推送匹配版本的标签（如 `v0.3.2`）后，工作流检查五组产物的校验和，再自动发布到 GitHub Releases。手动运行仅生成预览产物。
 
 桌面端和发送端共用 Cargo 工作区，无需 Go 工具链。[Restic](https://github.com/restic/restic) 是单独随包分发的第三方程序，遵循 [BSD 2-Clause 许可证](scripts/RESTIC-LICENSE.txt)。
+
+## 版本、下载与恢复
+
+点击侧栏的“版本与更新”，按需访问 GitHub 稳定版。Windows x64 便携版可以启动版本管理窗口。确认路径，完成任务并退出应用，输入 YES 后才更换主程序。下载包使用 GitHub 发布附件提供的 SHA-256 核验。摘要检查不等于代码签名。若第三方依赖变化，请单独解压完整包。
+
+上次的可执行文件会保留在 Versions 目录。可在版本窗口选择回退。如果程序无法启动，先退出所有实例，把当前主程序另存，再将 Versions 下所需的文件复制回应用目录并恢复原文件名。此回退仅覆盖主程序，不迁移或恢复用户数据。首次安装没有旧版本。
+
+主分支运行打包检查。推送与源码版本匹配的 vX.Y.Z 标签，所有必需平台测试、构建成功后自动发布正式附件。Windows 程序未签名，macOS 使用临时签名且未经公证。

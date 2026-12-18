@@ -3,7 +3,7 @@ run-name: Package ${{ github.ref_name }} · ${{ github.event_name }}
 
 on:
   push:
-    branches: ['refactor/**']
+    branches: [main, 'refactor/**']
     tags:
       - 'v*'
   workflow_dispatch:
