@@ -64,8 +64,30 @@ const job=id=>S.tasks.find(t=>t.id===id),keyed=j=>S.keys.includes(j.id)
 const last=j=>S.logs.find(l=>l.id===j.id&&l.action===messages.backUp[1])
 function toast(s,bad=false){clearTimeout(timer);let t=$('toast');t.className=bad?'bad':'';t.textContent=String(s);t.hidden=false;timer=setTimeout(()=>t.hidden=true,bad?9500:4600)}
 window.warnClose=()=>toast(tr('waitClose'))
-function close(){if(!busy){$('overlay').hidden=true;$('overlay').innerHTML=''}}
-function dialog(title,html,foot=''){const o=$('overlay');o.hidden=false;o.innerHTML=`<section class="modal" role="dialog" aria-modal="true"><div class="row"><h2>${title}</h2>${busy?'':btn('close',icon('close'),'ghost')}</div>${html}${foot?'<footer>'+foot+'</footer>':''}</section>`}
+let opener
+function close(){
+ if(busy||$('overlay').hidden)return
+ $('overlay').hidden=true
+ $('overlay').replaceChildren()
+ document.querySelector('aside').inert=document.querySelector('main').inert=false
+ const prior=opener
+ opener=null
+ if(prior?.isConnected)prior.focus()
+ else $('nav').querySelector('.active')?.focus()
+}
+function dialog(title,html,foot=''){
+ const o=$('overlay')
+ o.hidden=false
+ document.querySelector('aside').inert=document.querySelector('main').inert=true
+ o.innerHTML=`<section class="modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><div class="row"><h2 id="dialogTitle">${title}</h2>${busy?'':btn('close',icon('close'),'ghost')}</div>${html}${foot?'<footer>'+foot+'</footer>':''}</section>`
+ for(const label of o.querySelectorAll('label')){
+   const control=label.nextElementSibling
+   const field=control?.matches('input,select,textarea')?control:control?.querySelector('input,select,textarea')
+   if(field?.id&&!label.querySelector('input'))label.htmlFor=field.id
+ }
+ o.querySelector('#excludes')?.setAttribute('aria-label',tr('excludes'))
+ o.querySelector('[role=dialog]').focus({preventScroll:true})
+}
 function wait(s,msg=tr('wait')){busy=true;dialog(s,`<div class="spinner"></div><p>${msg}</p>`)}
 async function refresh(p=page){S=await api("state");page=p;render()}
 function render(){
@@ -76,9 +98,13 @@ function render(){
  $('title').textContent=pages[page]
  $('nav').innerHTML=Object.keys(pages).slice(0,4).map(k=>btn('nav',icon(k)+pages[k]+(k==='jobs'?`<i>${S.tasks.length}</i>`:''),k===page?'active':'',k)).join('')
  $('helpBtn').innerHTML=icon('help')+tr('help');$('helpBtn').className=page==='help'?'active':''
+ document.querySelector('aside button.active')?.setAttribute('aria-current','page')
+ if(page!=='help')$('helpBtn').removeAttribute('aria-current')
  $('status').innerHTML=`<div><i class="dot ${S.engine?'good':''}"></i>${S.engine?tr('ready'):tr('missing')}</div><div><i class="dot ${S.running.length?'good':''}"></i>${windows()?('WSL '+(S.running.length?tr('running'):tr('stopped'))):e(S.platform)+tr('native')}</div>`
  $('actions').innerHTML=btn('refresh',tr('refresh'),'ghost','','refresh')+(page==='history'?btn('external',tr('openExternal'))+btn('import',tr('reconnect'),'primary','','plus'):page==='logs'||page==='help'?'':btn('new',tr('newTask'),'primary','win','plus'))
  $('view').innerHTML=({home:home,jobs:tasks,logs:logview,history:historyView,help:help})[page]()
+ $('current')?.setAttribute('aria-label',tr('tasks'))
+ $('filter')?.setAttribute('aria-label',tr('allResults'))
 }
 function home(){
  let d=S.disk,free=d?size(d.free):tr('offline'),used=d?Math.max(.4,100*(1-d.free/d.total)):0
@@ -112,7 +138,7 @@ function historyView(){
  }catch(ex){if(seq===token)$('snaps').innerHTML=empty('history',tr('snapshotError'),e(ex),btn('refresh',tr('retry')))}
  },0)
  return `<div class="toolbar"><select id="current">${options(Object.fromEntries(S.tasks.map(t=>[t.id,t.name])),active)}</select>${btn('check',j.plain?tr('verifyFiles'):tr('verifyRepo'),'',active)}${btn('folder',j.plain?tr('browseFolder'):tr('browseRepo'),'',active)}</div>
- <div class="hint">${e(j.repo)}<br>${j.plain?tr('copyRecovery'):tr('newFolder')}${j.kind==='export'?tr('exportRecovery'):''}</div>${line(tr('versions'))}<div id="snaps"><div class="spinner"></div></div>`
+ <div class="hint">${e(j.repo)}<br>${j.plain?tr('copyRecovery'):tr('newFolder')}${j.kind==='export'?tr('exportRecovery'):''}</div>${line(tr('versions'))}<div id="snaps" role="status"><div class="spinner" aria-label="${tr('loading')}"></div></div>`
 }
 function logview(){
  const logs=S.logs.filter(l=>!filter||l.status===filter)
@@ -204,15 +230,27 @@ async function perform(op,x,title){
  dialog(tr('failed'),`<p>${e(ex)}</p>`,btn('close',tr('dismiss')))
  }
 }
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!waiting)close()})
+document.addEventListener('keydown',ev=>{
+ if($('overlay').hidden)return
+ if(ev.key==='Escape'&&!waiting)close()
+ if(ev.key!=='Tab')return
+ const items=[...$('overlay').querySelectorAll('button:enabled,input:enabled,textarea:enabled,select:enabled,summary')].filter(x=>x.getClientRects().length)
+ if(!items.length){ev.preventDefault();return}
+ const index=items.indexOf(document.activeElement)
+ if(index<0||(ev.shiftKey?index===0:index===items.length-1)){
+   ev.preventDefault()
+   items[ev.shiftKey?items.length-1:0].focus()
+ }
+})
 document.addEventListener('click',async ev=>{
  const b=ev.target.closest('[data-do]')
  if(!b||busy||waiting||(!$('overlay').hidden&&!b.closest('#overlay')))return
  const a=b.dataset.do,id=b.dataset.id,j=job(id)
+ if($('overlay').hidden)opener=b
  waiting=true;b.disabled=true
  try{
  switch(a){
- case 'nav':case 'help':page=id||'help';render();document.querySelector('main').scrollTop=0;break
+ case 'nav':case 'help':page=id||'help';render();document.querySelector('main').scrollTop=0;document.querySelector('aside button.active')?.focus();break
  case 'refresh':await refresh();break
  case 'new':edit(id);break
  case 'edit':edit(j.kind,j);break
@@ -261,7 +299,13 @@ document.addEventListener('click',async ev=>{
  case 'connect':{
  const r=await api('reconnect',{folder:val('keyfolder'),repo:val('move'),distro:val('distribution')});active=r;close();await refresh('history');toast(tr('reconnected'));break}
  }
- }catch(ex){toast(ex,true)}finally{waiting=false;b.disabled=false}
+ }catch(ex){toast(ex,true)}finally{
+   waiting=false;b.disabled=false
+   if($('overlay').hidden&&document.activeElement===document.body){
+     if(b.isConnected)b.focus()
+     else document.querySelector('aside button.active')?.focus()
+   }
+ }
 })
 function loadFailure(ex){$('view').textContent=tr('loadError')+ex;toast(ex,true)}
 translateShell()
