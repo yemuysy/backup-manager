@@ -19,7 +19,16 @@
    await click('[data-do=new][data-id=sftp]')
    const form=document.querySelector('.modal')
    if(!form.innerText.includes(code==='en'?'Test connection':'测试连接')||form.scrollWidth>form.clientWidth+1)throw Error('SFTP form '+code)
+   await click('#overlay [data-do=save]')
+   const error=document.querySelector('#toast')
+   if(error.textContent!==(code==='en'?'Enter a task name.':'请填写任务名称'))throw Error('Validation '+code)
+   error.hidden=true
    await click('#overlay [data-do=close]')
+   const main=document.querySelector('main')
+   for (const section of ['jobs','logs','help','history','home']) {
+     await click(section==='help'?'#helpBtn':'[data-do=nav][data-id="'+section+'"]')
+     if(main.scrollWidth>main.clientWidth+1)throw Error('Layout '+section+' '+code)
+   }
    report.languages.push(code)
  }
  await change(original)

@@ -12,16 +12,16 @@ export RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$key"
 if [[ $mode == restore ]]; then
     dest=$(realpath -m -- "$dest")
     origin=$(realpath -m -- "$src")
-    case "$dest/" in /mnt/*|/proc/*|/dev/*|/run/*|/sys/*|"$origin/"*) echo 'Choose a separate Linux folder.' >&2; exit 8;; esac
+    case "$dest/" in /mnt/*|/proc/*|/dev/*|/run/*|/sys/*|"$origin/"*) echo '请选择独立的 Linux 恢复目录。' >&2; exit 8;; esac
     mkdir -p -- "$(dirname -- "$dest")"
     mkdir -- "$dest"
     exec "$bin" "$@" --target "$dest" --verify --overwrite never
 fi
 if [[ $mode != wsl && $mode != compose ]]; then exec "$bin" "$@"; fi
 cd -P -- "$src"
-case "$PWD/" in /mnt/*|/proc/*|/dev/*|/run/*|/sys/*|//) echo 'Choose an ordinary Linux folder.' >&2; exit 8;; esac
+case "$PWD/" in /mnt/*|/proc/*|/dev/*|/run/*|/sys/*|//) echo '请选择普通 Linux 目录。' >&2; exit 8;; esac
 if [[ $mode == compose ]]; then
-    [[ -f docker-compose.yml || -f docker-compose.yaml || -f compose.yaml || -f compose.yml ]] || { echo 'Missing Compose file' >&2; exit 5; }
+    [[ -f docker-compose.yml || -f docker-compose.yaml || -f compose.yaml || -f compose.yml ]] || { echo '找不到 Compose 文件。' >&2; exit 5; }
     running=$(docker compose ps --status running -q)
     ids=()
     if [[ -n "$running" ]]; then
@@ -29,7 +29,7 @@ if [[ $mode == compose ]]; then
         for id in "${ids[@]}"; do [[ $id =~ ^[0-9a-f]{12,64}$ ]] || exit 5; done
         restart() {
             trap - EXIT
-            docker start "${ids[@]}" >/dev/null || { echo 'Could not restart containers. Check docker ps -a.' >&2; exit 9; }
+            docker start "${ids[@]}" >/dev/null || { echo '容器重启失败，请检查 docker ps -a。' >&2; exit 9; }
         }
         trap restart EXIT
         trap 'exit 130' INT TERM HUP

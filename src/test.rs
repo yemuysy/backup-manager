@@ -196,6 +196,20 @@ fn smoke() -> R<()> {
 
 #[cfg(feature = "qa")]
 fn smoke_local() -> R<()> {
+    smoke_language(false)?;
+    smoke_language(true)
+}
+#[cfg(feature = "qa")]
+fn smoke_language(english: bool) -> R<()> {
+    let action = |op: &str, x: Value| display_result(op, crate::action(op, x), english);
+    let expected_error = if english {
+        "Task not found."
+    } else {
+        "任务不存在"
+    };
+    if action("check", json!({"id":"missing"})).unwrap_err() != expected_error {
+        return Err("incorrect error language".into());
+    }
     let base = root().join("fixture").join(rid());
     let source = base.join("中文 Files");
     fs::create_dir_all(&source).map_err(err)?;
@@ -234,7 +248,17 @@ fn smoke_local() -> R<()> {
                 "restore",
                 json!({"id":saved["id"],"snapshot":first,"target":txt(&base.join("restore"))}),
             )?;
-            PathBuf::from(res.as_str().unwrap().split('：').last().unwrap())
+            let prefix = if english {
+                "Restored and verified in "
+            } else {
+                "已恢复并校验："
+            };
+            PathBuf::from(
+                res.as_str()
+                    .unwrap()
+                    .strip_prefix(prefix)
+                    .ok_or("incorrect restore language")?,
+            )
         };
         if fs::read_to_string(path.join("sample.txt")).map_err(err)? != "v1"
             || fs::read_to_string(&file).map_err(err)? != "second change"

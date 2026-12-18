@@ -2,7 +2,95 @@ use crate::{copies, remote::Peer, remote_path, Job};
 use anyhow::{bail, ensure, Result};
 use std::{env, fs, path::Path, process::Command};
 
-pub const HELP:&str="backup-transfer push -host IP -port 22 -user NAME -key PRIVATE_KEY -fingerprint SHA256:... -src LOCAL_DIR -dest /remote/path [-password-file FILE | -encrypted=false] [-restic PATH] [-exclude GLOB]";
+const USAGE: &str = "backup-transfer push -host IP -port 22 -user NAME -key PRIVATE_KEY -fingerprint SHA256:... -src LOCAL_DIR -dest /remote/path [-password-file FILE | -encrypted=false] [-restic PATH] [-exclude GLOB]";
+pub fn help(chinese: bool) -> String {
+    let title = if chinese {
+        "将本机目录推送到局域网 SFTP 服务器"
+    } else {
+        "Push a local folder to an SFTP server on your LAN"
+    };
+    let mut help = format!("{title}\n\n{USAGE}\n");
+    for (flag, en, zh) in [
+        (
+            "-host",
+            "Private IPv4 address of the server",
+            "服务器的局域网 IPv4 地址",
+        ),
+        ("-port", "SSH port, default 22", "SSH 端口，默认 22"),
+        ("-user", "SSH username", "SSH 用户名"),
+        (
+            "-key",
+            "Local path to a dedicated passphrase-free SSH private key",
+            "本机独立的无口令 SSH 私钥文件路径",
+        ),
+        (
+            "-fingerprint",
+            "Verified SHA256: host fingerprint",
+            "已核实的 SHA256: 主机指纹",
+        ),
+        (
+            "-src",
+            "Absolute local source folder",
+            "本机源目录的绝对路径",
+        ),
+        (
+            "-dest",
+            "Absolute remote folder with no trailing slash",
+            "远程目录绝对路径，不带末尾斜杠",
+        ),
+        (
+            "-password-file",
+            "Required for encryption (default). Store separately, 12+ characters.",
+            "默认加密，需单独保存至少 12 个字符的密码文件。",
+        ),
+        (
+            "-encrypted=false",
+            "Write unencrypted full copies into dated folders",
+            "不加密，每次保存到独立的日期目录",
+        ),
+        (
+            "-restic",
+            "Restic executable for encrypted backups",
+            "加密备份使用的 Restic 可执行文件",
+        ),
+        (
+            "-exclude",
+            "Exclusion pattern for plain copies only",
+            "仅普通副本可用的排除规则",
+        ),
+        ("-h, --help", "Show help", "显示帮助"),
+        (
+            "BM_LANGUAGE",
+            "Set this environment variable to en or zh-CN",
+            "环境变量可设为 en 或 zh-CN",
+        ),
+    ] {
+        let hint = if chinese { zh } else { en };
+        help.push_str(&format!("\n  {flag:<20} {hint}"));
+    }
+    help
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_languages_document_the_same_options() {
+        let en = help(false);
+        let zh = help(true);
+        assert!(en.contains("Push a local folder"));
+        assert!(zh.contains("推送到局域网"));
+        assert_eq!(en.lines().nth(2), zh.lines().nth(2));
+        for flag in USAGE
+            .split_whitespace()
+            .filter(|s| s.trim_start_matches('[').starts_with('-'))
+        {
+            let flag = flag.trim_matches(['[', ']']);
+            for doc in [&en, &zh] {
+                assert!(doc.contains(&format!("\n  {flag} ")))
+            }
+        }
+    }
+}
 impl Peer {
     pub fn ensure_parent(&self, p: &str) -> Result<()> {
         let mut base = String::new();
@@ -34,7 +122,7 @@ pub fn push(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut exe = String::from("restic");
     while let Some(arg) = args.next() {
         if matches!(arg.as_str(), "--help" | "-h") {
-            println!("{HELP}");
+            println!("{}", help(crate::chinese()));
             return Ok(());
         }
         let arg = arg.trim_start_matches('-');

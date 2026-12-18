@@ -44,7 +44,7 @@ fn run() -> Result<()> {
         return sender::push(args);
     }
     if matches!(mode.as_str(), "" | "-h" | "--help") {
-        println!("{}", sender::HELP);
+        println!("{}", sender::help(chinese()));
         return Ok(());
     }
     let j: Job = serde_json::from_str(
@@ -77,15 +77,15 @@ fn run() -> Result<()> {
     }
 }
 // Keep the desktop helper protocol stable. Localize only standalone output.
-fn display(text: &str) -> String {
-    if env::var_os("BM_REQUEST").is_some() {
-        return text.to_owned();
-    }
+fn chinese() -> bool {
     let lang = ["BM_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|name| env::var(name).ok().filter(|s| !s.is_empty()))
         .unwrap_or_default();
-    if lang.to_ascii_lowercase().starts_with("zh") {
+    lang.to_ascii_lowercase().starts_with("zh")
+}
+fn display(text: &str) -> String {
+    if env::var_os("BM_REQUEST").is_some() || chinese() {
         text.to_owned()
     } else {
         messages::english(text)

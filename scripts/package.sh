@@ -100,6 +100,7 @@ else
     cp "$build/backup-manager" "$contents/MacOS/"
     cp -R "$bin" "$contents/Resources/"
     cp -R "$app/docs" "$contents/Resources/"
+    cp -R scripts/zh-Hans.lproj "$contents/Resources/"
     cp README*.md "$image/"
     sed "s/@VERSION@/$version/g" scripts/Info.plist > "$contents/Info.plist"
     plutil -lint "$contents/Info.plist"
