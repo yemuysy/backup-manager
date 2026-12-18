@@ -1,6 +1,8 @@
 //! Native sender and desktop transfer helper. The original command and
 //! JSON wire formats are retained for existing tasks and automation.
 mod copies;
+#[path = "../../src/messages.rs"]
+mod messages;
 mod remote;
 mod sender;
 
@@ -74,9 +76,25 @@ fn run() -> Result<()> {
         _ => bail!("未知命令"),
     }
 }
+// Keep the desktop helper protocol stable. Localize only standalone output.
+fn display(text: &str) -> String {
+    if env::var_os("BM_REQUEST").is_some() {
+        return text.to_owned();
+    }
+    let lang = ["BM_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|name| env::var(name).ok().filter(|s| !s.is_empty()))
+        .unwrap_or_default();
+    if lang.to_ascii_lowercase().starts_with("zh") {
+        text.to_owned()
+    } else {
+        messages::english(text)
+    }
+}
 fn main() {
     if let Err(e) = run() {
-        eprintln!("{e:#}");
+        let parts: Vec<_> = e.chain().map(|cause| display(&cause.to_string())).collect();
+        eprintln!("{}", parts.join(": "));
         std::process::exit(1)
     }
 }

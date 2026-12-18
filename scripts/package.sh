@@ -66,6 +66,7 @@ if [[ $os == windows ]];then
   make_installer "$app" "$tmp/installer-check.exe"
 fi
 node --check ui/main.js
+node scripts/test-languages.cjs
 bash -n engine.sh
 cargo test --workspace --locked --release
 cargo build --workspace --locked --release --features qa
@@ -80,7 +81,7 @@ if [[ -f $build/WebView2Loader.dll ]];then cp "$build/WebView2Loader.dll" "$qa/"
 grep -F 'Ok(())' "$qa/test-local.txt"
 if [[ $os == linux ]];then
   timeout 80 xvfb-run -a "$qa/backup-manager" --ui-test
-  node -e 'let r=require(process.argv[1]); if(r.exception||r.tiles!==3||!r.compose||!r.sftp||r.overflow) throw Error(JSON.stringify(r)); console.log(r)' "$qa/ui-result.json"
+  node -e 'let r=require(process.argv[1]); if(r.exception||r.languages?.join(',')!=='en,zh-CN'||r.tiles!==3||!r.compose||!r.sftp||r.overflow) throw Error(JSON.stringify(r)); console.log(r)' "$qa/ui-result.json"
 fi
 cargo build --workspace --locked --release
 cp "$build/backup-transfer$ext" "$tmp/sender/backup-transfer-$os-$arch$ext"

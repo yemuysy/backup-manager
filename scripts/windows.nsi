@@ -11,8 +11,8 @@ SetCompressorDictSize 32
 BrandingText "Backup Manager"
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YemuBackupManager"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "安装 Backup Manager ${TAG}"
-!define MUI_WELCOMEPAGE_TEXT "此安装程序只为当前用户安装 Windows x64 版备份管理器。请先退出正在运行的备份管理器。$\r$\n$\r$\n程序安装在当前用户的本地应用目录，通过开始菜单启动。运行时需要 Microsoft Edge WebView2。$\r$\n$\r$\n不会启用 SSH 服务或自动创建备份任务。"
+!define MUI_WELCOMEPAGE_TITLE "$(WelcomeHeading)"
+!define MUI_WELCOMEPAGE_TEXT "$(WelcomeBody)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\BackupManager.exe"
@@ -20,11 +20,20 @@ BrandingText "Backup Manager"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+LangString WelcomeHeading ${LANG_ENGLISH} "Install Backup Manager ${TAG}"
+LangString WelcomeHeading ${LANG_SIMPCHINESE} "安装 Backup Manager ${TAG}"
+LangString WelcomeBody ${LANG_ENGLISH} "Close Backup Manager before continuing.$\r$\n$\r$\nSetup installs the x64 desktop app for your account and adds a Start menu shortcut. Microsoft Edge WebView2 is required.$\r$\n$\r$\nSetup leaves SSH and backup schedules unchanged."
+LangString WelcomeBody ${LANG_SIMPCHINESE} "继续前请先退出备份管理器。$\r$\n$\r$\n安装程序将为当前用户安装 Windows x64 桌面软件，并添加开始菜单快捷方式。运行时需要 Microsoft Edge WebView2。$\r$\n$\r$\n安装不会更改 SSH 或备份计划。"
+LangString Need64 ${LANG_ENGLISH} "64-bit Windows is required."
+LangString Need64 ${LANG_SIMPCHINESE} "需要 64 位 Windows。"
+
 Function .onInit
+  !insertmacro MUI_LANGDLL_DISPLAY
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "需要 64 位 Windows。" /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$(Need64)" /SD IDOK
     Abort
   ${EndIf}
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\BackupManager"

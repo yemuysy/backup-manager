@@ -9,3 +9,19 @@ main{flex:1;padding:29px clamp(22px,3.2vw,45px) 40px;min-width:0;overflow:auto}#
 
 .quick.unix,.types.unix{grid-template-columns:repeat(3,minmax(0,1fr))}
 .baseRow{display:flex;gap:16px;align-items:center}.baseRow button:first-child{min-width:0}.baseRow button:first-child span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.baseRow button+button{flex-shrink:0;border-bottom:1px solid #96cbba;border-radius:0;font-family:inherit;font-size:12px}
+
+aside{overflow-y:auto}
+.language{position:relative;margin:3px 6px 0;color:var(--sub)}
+.language svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);pointer-events:none}
+.language select{padding:7px 3px 7px 31px;cursor:pointer;color:var(--fg);background:#f8fbfa}
+.language select:focus-visible{outline:2px solid #44b292;outline-offset:1px}
+html[lang=en] .brand{font-size:15px;line-height:1.15}
+html[lang=en] .brand small{display:none}
+html[lang=en] .details p span{width:84px}
+html[lang=en] .types button{white-space:normal;line-height:1.15;height:auto;min-height:38px}
+html[lang=en] .task .row,html[lang=en] .task .flex,header,#actions,.capacity{flex-wrap:wrap}
+html[lang=en] .quick b{font-size:13px;overflow-wrap:anywhere}
+html[lang=en] .quick .row>svg{display:none}
+html[lang=en] .baseRow button:last-child{flex:none;font-family:inherit}
+@media(max-height:660px){aside{padding-top:16px;padding-bottom:12px}.caption{margin-top:18px;margin-bottom:9px}aside button{height:38px;margin-bottom:2px}.status{margin-bottom:4px;padding:8px 5px}}
+@media(max-width:1100px){html[lang=en] .quick:not(.unix){grid-template-columns:repeat(2,minmax(0,1fr))}html[lang=en] .hero>div{width:70%}html[lang=en] .hero .art{right:-8%}html[lang=en] #actions button{padding:0 9px;font-size:13px}}

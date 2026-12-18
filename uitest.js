@@ -3,6 +3,26 @@
  const click=async selector=>{document.querySelector(selector).click();await sleep(80)}
  try{
  for(let n=0;n<100&&!document.querySelector('.hero');n++)await sleep(100)
+ const language=document.querySelector('#language')
+ const original=language.value
+ const change=async code=>{
+   language.value=code
+   language.dispatchEvent(new Event('change',{bubbles:true}))
+   await sleep(90)
+ }
+ report.languages=[]
+ for(const [code,heading,label] of [['en','Overview','New task'],['zh-CN','概览','新建任务']]){
+   await change(code)
+   if(document.documentElement.lang!==code||document.querySelector('#title').textContent!==heading ||
+     document.querySelector('#actions [data-do=new]').textContent!==label ||
+     localStorage.getItem('backup-manager.language')!==code)throw Error('Language switch failed '+code)
+   await click('[data-do=new][data-id=sftp]')
+   const form=document.querySelector('.modal')
+   if(!form.innerText.includes(code==='en'?'Test connection':'测试连接')||form.scrollWidth>form.clientWidth+1)throw Error('SFTP form '+code)
+   await click('#overlay [data-do=close]')
+   report.languages.push(code)
+ }
+ await change(original)
  report.home=document.querySelector('.hero').innerText
  report.width=document.querySelector('main').clientWidth
  report.height=window.innerHeight

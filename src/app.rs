@@ -96,7 +96,46 @@ fn action(op: &str, x: Value) -> R<Value> {
     run(job, op, &x)
 }
 #[tauri::command]
-async fn invoke_task(op: String, x: Value) -> R<Value> {
+fn set_language(window: tauri::WebviewWindow, language: String) -> R<()> {
+    window
+        .set_title(if language == "zh-CN" {
+            "备份管理器"
+        } else {
+            "Backup Manager"
+        })
+        .map_err(err)
+}
+
+fn display_result(op: &str, result: R<Value>, english: bool) -> R<Value> {
+    // The UI can redraw historical logs in either language without changing
+    // saved events or re-reading tasks from disk.
+    if op == "state" {
+        let mut state = result.map_err(|s| if english { messages::english(&s) } else { s })?;
+        if let Some(logs) = state["logs"].as_array_mut() {
+            for event in logs {
+                for field in ["action", "detail"] {
+                    if let Some(text) = event[field].as_str() {
+                        let translated = messages::english(text);
+                        event[format!("{field}En")] = json!(translated);
+                    }
+                }
+            }
+        }
+        return Ok(state);
+    }
+    if !english {
+        return result;
+    }
+    let value = result.map_err(|s| messages::english(&s))?;
+    if matches!(op, "restore" | "check" | "backup" | "probe" | "keycopy") {
+        if let Some(text) = value.as_str() {
+            return Ok(json!(messages::english(text)));
+        }
+    }
+    Ok(value)
+}
+#[tauri::command]
+async fn invoke_task(op: String, x: Value, language: Option<String>) -> R<Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let protect = matches!(
             op.as_str(),
@@ -112,7 +151,7 @@ async fn invoke_task(op: String, x: Value) -> R<Value> {
         if protect {
             ACTIVE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
-        let result = action(&op, x);
+        let result = display_result(&op, action(&op, x), language.as_deref() == Some("en"));
         if protect {
             ACTIVE.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         }
@@ -216,7 +255,7 @@ fn main() {
         builder
     };
     builder
-        .invoke_handler(tauri::generate_handler![invoke_task])
+        .invoke_handler(tauri::generate_handler![invoke_task, set_language])
         .on_window_event(|w, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if ACTIVE.load(std::sync::atomic::Ordering::SeqCst) > 0 {

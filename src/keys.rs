@@ -38,7 +38,7 @@ fn publish_key(j: &Job) -> R<PathBuf> {
         serde_json::to_vec_pretty(j).map_err(err)?,
     )
     .map_err(err)?;
-    let file=format!("任务名称　{}\r\n仓库目录　{}\r\n恢复密码　同一文件夹内的 恢复密码.txt\r\n\r\n这个目录包含明文恢复密码，请整体离线保存，不要发送给别人。重装后使用「历史快照 → 接入已有仓库」，选中这个目录。\r\n",j.name,j.repo);
+    let file=format!("Task  {0}\r\nRepository  {1}\r\nPassword file  恢复密码.txt\r\n\r\nThis folder contains a plaintext recovery password. Keep the entire folder offline and separate from the repository. Never share it. After reinstalling, choose Snapshots → Reconnect and select this folder.\r\n\r\n任务名称　{0}\r\n仓库目录　{1}\r\n恢复密码　同一文件夹内的 恢复密码.txt\r\n\r\n这个目录包含明文恢复密码，请整体离线保存，不要发送给别人。重装后使用「历史快照 → 接入已有仓库」，选中这个目录。\r\n",j.name,j.repo);
     fs::write(dir.join("说明.txt"), file).map_err(err)?;
     Ok(dir)
 }

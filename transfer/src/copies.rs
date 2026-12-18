@@ -387,7 +387,13 @@ pub fn plain(j: &Job, src: &Tree, target: Option<&Peer>) -> Result<()> {
     } else {
         fs::rename(root.path(&tmp), root.path(&name))?;
     }
-    println!("{name} · {} 个文件 · SHA256 校验通过", idx.files.len());
+    println!(
+        "{}",
+        crate::display(&format!(
+            "{name} · {} 个文件 · SHA256 校验通过",
+            idx.files.len()
+        ))
+    );
     Ok(())
 }
 pub fn history(j: &Job, check: bool) -> Result<()> {

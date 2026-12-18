@@ -6,7 +6,7 @@ All names, accounts and paths are examples. Replace them with your own. Use the 
 
 ## 1. Keep yesterday's project files
 
-Create a **local folder** task under **快速创建**. Select the row that matches the computer running the app.
+Create a **local folder** task under **Create a backup**. Select the row that matches the computer running the app.
 
 | Computer | Source | Encrypted destination | Restore parent |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ Create a **local folder** task under **快速创建**. Select the row that match
 | Linux | `/home/alex/Projects` | `/mnt/archive/projects` | `/home/alex/restore-test` |
 
 1. Mount the backup volume. Name the task **Projects**. Exclude `node_modules` and `target` on separate lines only if these directories are reproducible.
-2. Select encrypted storage. Start with a manual schedule and retention **0** to keep every snapshot. Save, then click **立即备份**. Secure the [recovery kit](recovery.md).
+2. Select encrypted storage. Start with a manual schedule and retention **0** to keep every snapshot. Save, then click **Back up now**. Secure the [recovery kit](recovery.md).
 3. Edit a sample file and repeat. Restore the first snapshot into the restore parent. Confirm that the recovered file contains its earlier text and the working file still contains the edit.
 4. For daily backups at 20:00, edit the task, select daily, enter **20:00**, enable the schedule and save. Review the next run in the log. A retention count of **14** keeps the latest 14 snapshots, regardless of how many days they span. Older snapshots can be deleted automatically after a successful backup.
 
@@ -27,20 +27,20 @@ Open a completed dated directory and check a photo. Each run needs space for ano
 
 ## 3. Pull a Mac project to a Windows PC
 
-Set up [SFTP](network.md) on the Mac. On Windows choose **局域网 SFTP**, enter the Mac's private IP, account and host fingerprint, then select the private key on Windows. Use `/Users/alex/Projects` as the remote source and `F:\Backups\MacProjects` as the destination. Test the connection before saving. An encrypted restore extracts the archived files locally. Use the [sender](network.md) when the Mac should initiate the transfer instead.
+Set up [SFTP](network.md) on the Mac. On Windows choose **SFTP**, enter the Mac's private IP, account and host fingerprint, then select the private key on Windows. Use `/Users/alex/Projects` as the remote source and `F:\Backups\MacProjects` as the destination. Test the connection before saving. An encrypted restore extracts the archived files locally. Use the [sender](network.md) when the Mac should initiate the transfer instead.
 
 ## 4. Back up Vaultwarden with Docker Compose
 
 Use this example only if the Compose file maps `./data` to `/data` and the database and attachments are inside that directory. Check the effective mounts first. A named volume or external database needs a separate backup.
 
-- On Windows, start the WSL distribution manually. Choose **Docker 服务**, the distribution and a Linux project path such as `/srv/vaultwarden`. Use a local Windows destination such as `F:\Backups\Vaultwarden`.
+- On Windows, start the WSL distribution manually. Choose **Docker Compose**, the distribution and a Linux project path such as `/srv/vaultwarden`. Use a local Windows destination such as `F:\Backups\Vaultwarden`.
 - On macOS or Linux, choose the native project directory containing the Compose file. Make sure the Docker CLI and Compose plugin work for the signed-in user.
 - Schedule a maintenance window. The task stops running project containers while reading the project tree, then attempts to restart them. Check `docker compose ps` in the project and confirm that the service works again.
 - Restore to a separate location. Verify the Compose file, database, attachments and any required secrets. Test with isolated storage and ports. Never run the restored configuration against the live data.
 
 ## 5. Save WSL work separately from a full export
 
-For frequent backups choose **WSL 目录** and a Linux path such as `/root/workspace`. A stopped distribution is skipped. For a one-time distribution archive, save your work, stop active writers and choose **完整导出 WSL** manually. The export restores as `Ubuntu.tar`. Avoid copying live VHDX files.
+For frequent backups choose **WSL folder** and a Linux path such as `/root/workspace`. A stopped distribution is skipped. For a one-time distribution archive, save your work, stop active writers and choose **Export WSL distribution** manually. The export restores as `Ubuntu.tar`. Avoid copying live VHDX files.
 
 ## Schedule checklist
 

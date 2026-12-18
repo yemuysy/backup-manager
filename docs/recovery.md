@@ -17,16 +17,16 @@ Desktop folders may sync to cloud storage. Check who can access them. The app al
 ## Restore an older version
 
 1. Connect the correct disk and pause any process writing to the repository. For a WSL folder or WSL Compose backup, start the required distribution.
-2. Go to **历史快照** and select the task. Run the repository check. This reads the backup data and may take time.
+2. Go to **Snapshots** and select the task. Run the repository check. This reads the backup data and may take time.
 3. Select a snapshot by date. Choose a restore parent outside the source and repository. For WSL folders, choose a separate Linux directory within the distribution.
 4. The app writes to a new `Restore-…` directory. For SFTP pulls, allow extra space for both the intermediate archive and the extracted files. Compare contents, permissions and application behavior before copying anything back.
 5. For plain copies, open the completed date folder and copy the files you need. Do not treat a partial directory as a completed backup.
 
 ## Reinstall or move a repository
 
-On a compatible system, open **历史快照 → 接入已有仓库**, choose the offline task folder and provide the current repository location if it moved. Select the appropriate WSL distribution where applicable. Reconnected tasks start with scheduling and pruning disabled. Review source paths and key locations before enabling them.
+On a compatible system, open **Snapshots → Reconnect**, choose the offline task folder and provide the current repository location if it moved. Select the appropriate WSL distribution where applicable. Reconnected tasks start with scheduling and pruning disabled. Review source paths and key locations before enabling them.
 
-For repositories created by the standalone sender or when original task paths do not apply on the new OS, open **打开外部仓库** with the repository folder and password file on the current computer. This mode is for recovery. SFTP pull snapshots opened as generic Restic repositories may contain `files.tar`. Inspect that archive in an isolated folder before extracting it.
+For repositories created by the standalone sender or when original task paths do not apply on the new OS, open **Open external repository** with the repository folder and password file on the current computer. This mode is for recovery. SFTP pull snapshots opened as generic Restic repositories may contain `files.tar`. Inspect that archive in an isolated folder before extracting it.
 
 ## WSL distribution exports
 

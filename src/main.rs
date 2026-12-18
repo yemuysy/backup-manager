@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod messages;
 mod platform;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Local;

@@ -4,11 +4,17 @@
 
 把工作目录备份到另一块盘，从局域网电脑拉取文件，或为 Docker Compose 项目创建快照。可以在同一窗口查看历史版本，恢复到独立目录。
 
-从 0.3 版起，Windows、macOS 和 Linux 都提供完整桌面应用。任务引擎和传输工具使用 Rust，保留原有简体中文界面。Tauri 2 在本机加载随程序分发的界面，无需启动网页服务器。
+从 0.3 版起，Windows、macOS 和 Linux 都提供完整桌面应用。任务引擎和传输工具使用 Rust，支持中英文切换。Tauri 2 在本机加载随程序分发的界面，无需启动网页服务器。
+
+## 语言与默认备份位置
+
+首次打开时跟随系统，中文系统使用简体中文，其他系统使用英文。点击侧栏底部的地球图标旁的菜单，可选「跟随系统」「English」或「简体中文」。切换立即生效，软件会在本机记住选择。已有任务名、路径和恢复密钥文件名保持不变。系统对话框和外部工具可能使用各自的语言。
+
+在「概览」点「更改位置」可指定新任务的默认目录。Windows 检测到 E 盘时默认建议 `E:\BackupManager`，也可以选择其他盘的子目录。没有 E 盘时和 macOS、Linux 一样，默认使用用户主目录下的 `BackupManager`。此设置不会迁移已有仓库。
 
 ## 下载安装
 
-打开 [v0.3.0 发布页](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.0) 的 **Assets**。下载以 **BackupManager** 开头的桌面包，用 `SHA256SUMS.txt` 核对文件摘要。以 **backup-transfer** 开头的独立包只包含命令行发送工具和指南。
+打开 [v0.3.1 发布页](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.1) 的 **Assets**。下载以 **BackupManager** 开头的桌面包，用 `SHA256SUMS.txt` 核对文件摘要。以 **backup-transfer** 开头的独立包只包含命令行发送工具和指南。
 
 | 系统 | 文件标识 | 使用方法 |
 | --- | --- | --- |
@@ -67,6 +73,6 @@ docs/              中英文说明与用例
 .github/workflows/ 五组构建和标签自动发布
 ```
 
-推送匹配版本的标签（如 `v0.3.0`）后，工作流检查五组产物的校验和，再自动发布到 GitHub Releases。手动运行仅生成预览产物。
+推送匹配版本的标签（如 `v0.3.1`）后，工作流检查五组产物的校验和，再自动发布到 GitHub Releases。手动运行仅生成预览产物。
 
 桌面端和发送端共用 Cargo 工作区，无需 Go 工具链。[Restic](https://github.com/restic/restic) 是单独随包分发的第三方程序，遵循 [BSD 2-Clause 许可证](scripts/RESTIC-LICENSE.txt)。

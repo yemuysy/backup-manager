@@ -4,11 +4,17 @@
 
 Back up a folder to a second disk, pull files from a computer on your LAN, or take a snapshot of a Docker Compose project. Browse previous versions and restore into a new directory from the same desktop window.
 
-Version 0.3 brings the full desktop application to Windows, macOS and Linux. The interface is in Simplified Chinese. The guides include the labels you will see on screen. The Rust desktop application uses Tauri 2 and a bundled local interface. It runs without a browser tab or a web server.
+Version 0.3 brings the full desktop application to Windows, macOS and Linux. The interface supports English and Simplified Chinese. The Rust desktop application uses Tauri 2 and a bundled local interface. It runs without a browser tab or a web server.
+
+## Language and storage
+
+On first launch, **System default** selects Simplified Chinese for Chinese locales and English for other locales. Use the globe menu at the bottom of the sidebar to select **English**, **简体中文**, or return to **System default**. Changes apply immediately and are remembered on this device. The app preserves task names, paths and recovery filenames. External tools and OS dialogs may use their own language.
+
+Select **Change location** on Overview to set a default folder for new tasks. On Windows the initial suggestion is `E:\BackupManager` when E is available. Otherwise the app suggests `BackupManager` under your home directory, as it does on macOS and Linux. Changing this preference leaves existing repositories in place.
 
 ## Choose a download
 
-Open **Assets** on the [v0.3.0 release](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.0). Compare the file digest with `SHA256SUMS.txt` before installing. Choose **BackupManager** for the desktop app. The smaller **backup-transfer** archives contain only the command-line sender and its guide.
+Open **Assets** on the [v0.3.1 release](https://github.com/yemuysy/backup-manager/releases/tag/v0.3.1). Compare the file digest with `SHA256SUMS.txt` before installing. Choose **BackupManager** for the desktop app. The smaller **backup-transfer** archives contain only the command-line sender and its guide.
 
 | System | Desktop package | Start here |
 | --- | --- | --- |
@@ -21,10 +27,10 @@ Linux packages are built on Ubuntu 24.04 and require GTK 3, WebKitGTK 4.1 and xd
 
 ## Make a backup you can recover
 
-1. Put a disposable text file in a test folder. On the home screen choose **更改位置** to select an existing backup folder on another drive. Keep it separate from the source and application.
-2. Create a local folder task, choose encrypted storage, leave retention at **0** and save it as a manual task. Click **立即备份**.
+1. Put a disposable text file in a test folder. On the home screen choose **Change location** to select an existing backup folder on another drive. Keep it separate from the source and application.
+2. Create a local folder task, choose encrypted storage, leave retention at **0** and save it as a manual task. Click **Back up now**.
 3. Copy the entire task folder from **Desktop → 备份恢复密钥** to secure offline storage. **恢复密码.txt contains the plaintext password.** Check whether your Desktop syncs to the cloud. Never keep your only key with the repository.
-4. Change the file and back it up again. In **历史快照**, verify the repository, restore the earlier snapshot to a separate directory, and compare the file with the original. Only then enable a schedule.
+4. Change the file and back it up again. In **Snapshots**, verify the repository, restore the earlier snapshot to a separate directory, and compare the file with the original. Only then enable a schedule.
 
 ## What can I back up?
 
@@ -67,6 +73,6 @@ docs/              English and Simplified Chinese guides
 .github/workflows/ Build matrix and tag-triggered GitHub Releases
 ```
 
-Push a matching version tag such as `v0.3.0` to publish. Manual workflow runs create preview artifacts. The release job verifies checksums from all five builds before publishing.
+Push a matching version tag such as `v0.3.1` to publish. Manual workflow runs create preview artifacts. The release job verifies checksums from all five builds before publishing.
 
 The desktop and sender share a Cargo workspace. No Go toolchain is required. [Restic](https://github.com/restic/restic) is a separate third-party executable distributed under its [BSD 2-Clause license](scripts/RESTIC-LICENSE.txt).
