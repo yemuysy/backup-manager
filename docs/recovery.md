@@ -18,7 +18,7 @@ Desktop folders may sync to cloud storage. Check who can access them. The app al
 
 1. Connect the correct disk and pause any process writing to the repository. For a WSL folder or WSL Compose backup, start the required distribution.
 2. Go to **Snapshots** and select the task. Run the repository check. This reads the backup data and may take time.
-3. Select a snapshot by date. Choose a restore parent outside the source and repository. For WSL folders, choose a separate Linux directory within the distribution.
+3. If the list changed, reload it from the first page. Check the snapshot time and full ID before confirming. Choose a restore parent outside the source and repository. For WSL folders, choose a separate Linux directory within the distribution.
 4. The app writes to a new `Restore-…` directory. For SFTP pulls, allow extra space for both the intermediate archive and the extracted files. Compare contents, permissions and application behavior before copying anything back.
 5. For plain copies, open the completed date folder and copy the files you need. Do not treat a partial directory as a completed backup.
 

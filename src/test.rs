@@ -319,6 +319,18 @@ mod portability {
         }
     }
     #[test]
+    fn unavailable_repository_never_reports_an_empty_history() {
+        // An executable is a file. No repository, network or fixture is needed.
+        let job = Job {
+            kind: "incoming".into(),
+            repo: txt(&std::env::current_exe().unwrap()),
+            ..Job::default()
+        };
+        let error = snapshots(&job, 1).unwrap_err();
+        assert!(error.contains("仓库配置"));
+        assert!(messages::english(&error).contains("repository configuration"));
+    }
+    #[test]
     fn legacy_tasks() {
         let j: Job =
             serde_json::from_str(r#"{"kind":"win","name":"example","period":"manual"}"#).unwrap();

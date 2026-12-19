@@ -80,7 +80,7 @@ const join=j=>j.kind==='incoming'?tr('incomingRepo'):j.kind==='sftp'?j.user+'@'+
 const plan=j=>j.kind==='incoming'?tr('restoreOnly'):j.enabled?(plans[j.period]+(j.period==='manual'?'':' '+j.time)):tr('disabled')
 const input=(id,value='',ph='',type='text',attr='')=>`<input id="${id}" value="${e(value)}" placeholder="${e(ph)}" type="${type}" ${attr}>`
 const picker=(id,v,ph,disabled=false)=>`<div class="picker">${input(id,v,ph,'text',disabled?'disabled':'')}${disabled?'':btn('pick',icon('win'),'',id)}</div>`
-let S={tasks:[],logs:[],distros:[],running:[],keys:[]},page='home',active='',timer,form={},busy=false,waiting=false,token=0,lastSnap='',filter=''
+let S={tasks:[],logs:[],distros:[],running:[],keys:[]},page='home',active='',timer,form={},busy=false,waiting=false,token=0,pendingRestore=null,filter=''
 const job=id=>S.tasks.find(t=>t.id===id),keyed=j=>S.keys.includes(j.id)
 const last=j=>S.logs.find(l=>l.id===j.id&&l.action===messages.backUp[1])
 function toast(s,bad=false){clearTimeout(timer);let t=$('toast');t.className=bad?'bad':'';t.textContent=String(s);t.hidden=false;timer=setTimeout(()=>t.hidden=true,bad?9500:4600)}
@@ -88,6 +88,7 @@ window.warnClose=()=>toast(tr('waitClose'))
 let opener
 function close(){
  if(busy||$('overlay').hidden)return
+ pendingRestore=null
  $('overlay').hidden=true
  $('overlay').replaceChildren()
  document.querySelector('aside').inert=document.querySelector('main').inert=false
@@ -110,7 +111,7 @@ function dialog(title,html,foot=''){
  o.querySelector('[role=dialog]').focus({preventScroll:true})
 }
 function wait(s,msg=tr('wait')){busy=true;dialog(s,`<div class="spinner"></div><p>${msg}</p>`)}
-let snapshotPage=1,snapshotData=null,snapshotQueue=Promise.resolve()
+let snapshotPage=1,snapshotRevision=null,snapshotData=null,snapshotQueue=Promise.resolve()
 async function refresh(p=page){
  S=await api("state")
  snapshotData=null
@@ -119,7 +120,7 @@ async function refresh(p=page){
 }
 function render(){
  $('settingsButton').hidden=S.platform==='macOS'
- if(page!=='history'){snapshotData=null;snapshotPage=1}
+ if(page!=='history'){snapshotData=null;snapshotRevision=null;snapshotPage=1}
  types.win=windows()?tr('windowsFolder'):tr('localFolder')
  repoBase=[S.base,'Repositories',''].join(S.separator)
  plainBase=[S.base,'Plain',''].join(S.separator)
@@ -180,7 +181,8 @@ function tasks(){
  <details class="taskInfo"><summary>${tr('showMore')}</summary><div class="details"><p><span>${tr('source')}</span>${e(join(j))}</p><p><span>${tr('repository')}</span>${e(j.repo)}</p></div></details>
  <div class="row"><div class="flex">${j.kind==='incoming'?btn('remove',tr('remove'),'',j.id):btn('edit',tr('edit'),'',j.id)}${btn('folder',j.plain?tr('folder'):tr('repository'),'',j.id)}${keyed(j)?btn('keycopy',tr('recoveryKey'),'',j.id):''}</div><div class="flex">${btn('see',tr('snapshots'),'text',j.id)}${j.kind==='incoming'?'':btn('run',tr('backupNow'),'primary',j.id,'run')}</div></div></div>`).join('')+'</div>':empty('jobs',tr('firstTask'),tr('firstTaskHint'),btn('new',tr('newTask'),'primary','win','plus'))
 }
-function snapshotRows(j,{rows,page,pages,total}){
+function snapshotRows(j,{rows,page,pages,total,changed}){
+ if(changed)return '<div role="status">'+empty('history',tr('historyChanged'),tr('historyChangedHint'),btn('restartHistory',tr('historyReload')))+'</div>'
  if(!rows.length)return empty('history',tr('noSnapshots'),tr('noSnapshotsHint'))
  const range=tr('snapshotRange',{page,pages,total})
  const pager=(n,label,content)=>`<button data-do="snapPage" data-id="${n}" aria-label="${tr(label)}" title="${tr(label)}" ${n===page?'disabled':''}>${content||tr(label)}</button>`
@@ -206,9 +208,32 @@ function snapshotRows(j,{rows,page,pages,total}){
 }
 paths.first='M5 5v14M18 5l-7 7 7 7'
 paths.last='M19 5v14M6 5l7 7-7 7'
+// Always bind actions to a row in the currently displayed task and page.
+function snapshotChoice(snapshot,plain){
+ const task=job(active)
+ const row=snapshotData?.rows?.find(item=>item.id===snapshot)
+ if(!row||!task||task.plain!==plain||snapshotData.id!==active||snapshotData.page!==snapshotPage)
+   throw tr('snapshotSelectionExpired')
+ return {id:active,snapshot,time:row.time,revision:snapshotData.revision}
+}
+function restoreRequest(choice,target){
+ if(!choice||choice.id!==active||choice.revision!==snapshotData?.revision)
+   throw tr('snapshotSelectionExpired')
+ const {id,snapshot}=snapshotChoice(choice.snapshot,false)
+ return {id,snapshot,target}
+}
+function restartHistory(){
+ snapshotRevision=null
+ snapshotData=null
+ snapshotPage=1
+ render()
+}
 function historyView(){
- if(!S.tasks.length)return empty('history',tr('noHistory'),tr('noHistoryHint'),btn('import',tr('reconnect')))
- if(!job(active)){active=S.tasks[0].id;snapshotPage=1;snapshotData=null}
+ if(!S.tasks.length){
+   snapshotData=null;snapshotRevision=null;snapshotPage=1
+   return empty('history',tr('noHistory'),tr('noHistoryHint'),btn('import',tr('reconnect')))
+ }
+ if(!job(active)){active=S.tasks[0].id;snapshotPage=1;snapshotData=null;snapshotRevision=null}
  const j=job(active),seq=token
  // Keep just the visible page when relabeling it. Serial requests avoid
  // contending for the job lock if the selection changes while loading.
@@ -220,6 +245,13 @@ function historyView(){
      try{
        const result=await api('snapshots',{id:j.id,page:snapshotPage})
        if(seq!==token)return
+       // Do not combine pages when another backup, deletion or reordering changed the list.
+       if(snapshotRevision?.id===j.id&&snapshotRevision.value!==result.revision){
+         snapshotData={id:j.id,page:snapshotPage,changed:true}
+         $('snaps').innerHTML=snapshotRows(j,snapshotData)
+         return
+       }
+       snapshotRevision={id:j.id,value:result.revision}
        snapshotPage=result.page
        snapshotData={...result,id:j.id}
        $('snaps').innerHTML=snapshotRows(j,result)
@@ -302,7 +334,7 @@ document.addEventListener('change',ev=>{
  $('repo').placeholder=defaultBase()+tr('nameHint')
  if($('repo').dataset.auto==='yes')$('name').dispatchEvent(new Event('input',{bubbles:true}))
  break}
- case 'current':active=val('current');snapshotPage=1;render();$('current').focus();break
+ case 'current':active=val('current');restartHistory();$('current').focus();break
  case 'filter':filter=val('filter');render();break
  case 'period':$('time').disabled=$('enableRow').hidden=val('period')==='manual';break
  }
@@ -371,7 +403,9 @@ document.addEventListener('click',async ev=>{
  $('probeResult').textContent=tr('probing')
  try{$('probeResult').textContent=await api('probe',readForm())}catch(ex){$('probeResult').textContent=String(ex)}
  break}
- case 'browse':await api('showplain',{id:active,snapshot:id});break
+ case 'browse':{
+ const choice=snapshotChoice(id,true)
+ await api('showplain',{id:choice.id,snapshot:choice.snapshot});break}
  case 'save':{
  const data=readForm()
  if(!data.name)throw tr('missingName')
@@ -385,16 +419,18 @@ document.addEventListener('click',async ev=>{
  case 'remove':dialog(tr('removeTask'),`<p>${tr('removePrompt',{name:e(j.name)})}</p>`,cancel()+btn('delete',tr('confirmRemove'),'danger',id));break
  case 'delete':await perform('remove',{id},tr('removing'));break
  case 'keycopy':await perform('keycopy',{id},tr('checkingKey'));break
- case 'see':active=id;snapshotPage=1;page='history';render();$('current').focus();break
+ case 'see':active=id;page='history';restartHistory();$('current').focus();break
+ case 'restartHistory':restartHistory();$('snapHeading').focus();break
  case 'snapPage':snapshotPage=Number(id);render();document.querySelector('main').scrollTop=0;$('snapHeading').focus({preventScroll:true});break
  case 'run':dialog(tr('backupNow'),`<p><b>${e(j.name)}</b><br>${e(join(j))}<br>→ ${e(j.repo)}</p>${j.plain?`<div class="hint warn">${tr('plainConfirm')}</div>`:!keyed(j)?`<div class="hint">${tr('keyConfirm')}</div>`:''}${j.kind==='compose'?`<div class="hint warn">${tr('dockerConfirm')}</div>`:''}${j.kind==='export'?`<div class="hint warn">${tr('exportConfirm')}</div>`:''}${j.keep?`<div class="hint warn">${tr('prunePrompt',{count:j.keep})}</div>`:''}`,cancel()+btn('backup',tr('startBackup'),'primary',id));break
  case 'backup':await perform(a,{id},j.plain?tr('copying'):tr('encrypting'));break
  case 'check':await perform(a,{id},tr('verifying'));break
  case 'restore':{
- const selected=job(active);lastSnap=id
- dialog(tr('restoreSnapshot'),`<p>${e(selected.name)}　·　${e(id.slice(0,8))}</p><label>${tr('restoreFolder',{os:isLin(selected)?'Linux':e(S.platform)})}</label>${isLin(selected)?input('target','','/root/restored'):picker('target','',homePath('Restored'))}<div class="hint warn">${tr('restoreWarning')}</div>`,cancel()+btn('recover',tr('startRestore'),'primary'));break}
+ pendingRestore=snapshotChoice(id,false)
+ const selected=job(pendingRestore.id)
+ dialog(tr('restoreSnapshot'),`<p>${e(selected.name)}　·　${e(pendingRestore.time)}<br>${e(pendingRestore.snapshot)}</p><label>${tr('restoreFolder',{os:isLin(selected)?'Linux':e(S.platform)})}</label>${isLin(selected)?input('target','','/root/restored'):picker('target','',homePath('Restored'))}<div class="hint warn">${tr('restoreWarning')}</div>`,cancel()+btn('recover',tr('startRestore'),'primary'));break}
  case 'recover':if(!val('target'))throw tr('missingTarget')
- await perform('restore',{id:active,snapshot:lastSnap,target:val('target')},tr('restoring'));break
+ await perform('restore',restoreRequest(pendingRestore,val('target')),tr('restoring'));break
  case 'external':incomingDialog();break
  case 'incoming':{
  const r=await api('incoming',{name:val('externalName'),repo:val('externalRepo'),identity:val('externalKey')});active=r;snapshotPage=1;close();await refresh('history');toast(tr('opened'));break}

@@ -69,6 +69,7 @@ node scripts/check.cjs
 node --check ui/main.js
 node --check ui/settings.js
 node scripts/test-languages.cjs
+node scripts/test-history.cjs
 bash -n engine.sh
 cargo test --workspace --locked --release
 cargo build --workspace --locked --release --features qa

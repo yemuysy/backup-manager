@@ -4,6 +4,7 @@
 pub fn english(message: &str) -> String {
     let text = message.trim_end();
     let translated = match text {
+        "无法访问仓库配置，请检查备份盘或共享连接。新任务可能尚未完成首次备份。" => "Cannot access the repository configuration. Check the drive or network share. A new task may still need its first backup.",
         "需要 SFTP 来源" => "Select an SFTP source.",
         "找不到任务" => "Task not found.",
         "文件夹尚未创建" => "This folder has not been created yet.",

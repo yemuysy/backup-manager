@@ -1,7 +1,9 @@
 //! Read-only projections for Activity and Snapshots. Do not change stored records.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
+use std::hash::{Hash, Hasher};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -77,10 +79,21 @@ struct Snapshot<'a> {
     summary: Option<Summary>,
     #[serde(skip)]
     ordinal: usize,
+    #[serde(skip)]
+    instant: Option<(i64, u32)>,
 }
 
 pub fn page(input: &str, plain: bool, requested: u64) -> serde_json::Result<Value> {
     let mut records: Vec<Snapshot<'_>> = serde_json::from_str(input)?;
+    // A per-list change hint. Never use it for authorization or persistence.
+    // Raw order matters for plain folders and tied encrypted timestamps.
+    let mut version = DefaultHasher::new();
+    plain.hash(&mut version);
+    for row in &records {
+        row.id.hash(&mut version);
+        row.time.hash(&mut version);
+    }
+    let revision = format!("{:016x}", version.finish());
     let total = records.len();
     let pages = total.div_ceil(PAGE_SIZE).max(1);
     let page = requested.clamp(1, pages as u64) as usize;
@@ -91,9 +104,18 @@ pub fn page(input: &str, plain: bool, requested: u64) -> serde_json::Result<Valu
         // the visible range needs sorting. Plain copies arrive preordered.
         for (i, row) in records.iter_mut().enumerate() {
             row.ordinal = i;
+            row.instant = chrono::DateTime::parse_from_rfc3339(row.time)
+                .ok()
+                .map(|t| (t.timestamp(), t.timestamp_subsec_nanos()));
         }
-        let order =
-            |a: &Snapshot, b: &Snapshot| b.time.cmp(a.time).then_with(|| a.ordinal.cmp(&b.ordinal));
+        // Invalid dates sort last, in the previous lexical order.
+        let order = |a: &Snapshot, b: &Snapshot| {
+            let by_time = match (a.instant, b.instant) {
+                (None, None) => b.time.cmp(a.time),
+                (x, y) => y.cmp(&x),
+            };
+            by_time.then_with(|| a.ordinal.cmp(&b.ordinal))
+        };
         if start > 0 {
             records.select_nth_unstable_by(start, order);
         }
@@ -102,7 +124,9 @@ pub fn page(input: &str, plain: bool, requested: u64) -> serde_json::Result<Valu
         }
         records[start..end].sort_unstable_by(order);
     }
-    Ok(json!({"page":page,"pages":pages,"total":total,"rows":&records[start..end]}))
+    Ok(
+        json!({"revision":revision,"page":page,"pages":pages,"total":total,"rows":&records[start..end]}),
+    )
 }
 
 #[cfg(test)]
@@ -145,6 +169,46 @@ mod tests {
         assert_eq!(result[0]["id"], 399);
         assert_eq!(result[RECENT - 1]["id"], 100);
         assert_eq!(stream.position() as usize, stream.get_ref().len());
+    }
+
+    #[test]
+    fn revisions_follow_visible_order_inputs() {
+        let mut rows = (0..101)
+            .map(|i| json!({"id":i.to_string(),"time":"x"}))
+            .collect::<Vec<_>>();
+        let before = serde_json::to_string(&rows).unwrap();
+        let rev = |s: &str, p| page(s, false, p).unwrap()["revision"].clone();
+        assert_eq!(rev(&before, 1), rev(&before, 2));
+        rows[100]["id"] = json!("changed");
+        assert_ne!(
+            rev(&before, 1),
+            rev(&serde_json::to_string(&rows).unwrap(), 2)
+        );
+        rows[100]["id"] = json!("100");
+        rows.swap(99, 100);
+        assert_ne!(
+            rev(&before, 1),
+            rev(&serde_json::to_string(&rows).unwrap(), 2)
+        );
+    }
+
+    #[test]
+    fn chronology_precedes_lexical_order() {
+        let rows = json!([
+            {"id":"a","time":"2026-01-02T00:30:00+08:00"},
+            {"id":"b","time":"2026-01-01T23:00:00Z"},
+            {"id":"c","time":"2026-01-01T23:00:00.500Z"},
+            {"id":"d","time":"2026-01-02T07:00:00+08:00"},
+            {"id":"bad","time":"unknown"}
+        ]);
+        let page = page(&rows.to_string(), false, 1).unwrap();
+        let ids = page["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["c", "b", "d", "a", "bad"]);
     }
 
     #[test]

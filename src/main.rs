@@ -514,7 +514,9 @@ fn snapshots(j: &Job, page: u64) -> R<Value> {
     let input = if j.plain {
         transfer(j, "list", "")?
     } else if !Path::new(&j.repo).join("config").is_file() {
-        "[]".to_owned()
+        return Err(
+            "无法访问仓库配置，请检查备份盘或共享连接。新任务可能尚未完成首次备份。".into(),
+        );
     } else {
         restic(j, "list", &strs(&["snapshots", "--json"]), "--")?
     };
