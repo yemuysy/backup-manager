@@ -71,10 +71,6 @@ aside button i{margin-left:auto;font-size:12px;font-style:normal;font-variant-nu
 .status>div{display:flex;align-items:center;gap:8px;padding:4px 11px}
 .dot{width:7px;height:7px;background:var(--muted);border-radius:50%}
 .dot.good{background:#2bb755}
-.language{display:flex;align-items:center;gap:9px;padding:2px 10px;color:var(--secondary)}
-.language select{background:transparent;color:var(--ink);border:0;padding-inline:0;font-size:13px}
-.language select:hover{background:var(--hover)}
-.version{margin:12px 10px 0;color:var(--secondary);font-size:11px}
 main{flex:1;min-width:0;overflow:auto;scroll-padding-top:70px}
 header{position:sticky;top:0;background:var(--canvas);z-index:2;min-height:61px;padding:10px 24px 10px 17px;border-bottom:1px solid var(--line)}
 #actions{margin-left:auto;gap:8px}
@@ -221,8 +217,49 @@ input[type=checkbox]{flex:none;width:15px;height:15px}
  button{border:1px solid ButtonText}
 }
 
-#versionButton{display:block;margin:6px auto 0;padding:4px 7px;min-height:23px;border:none;font:inherit;font-size:12px;color:var(--accent,#1564c8);border-radius:6px;background:transparent;cursor:pointer}
-#releaseWindow{color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:15px;padding:23px;width:min(470px,85vw);max-height:85vh;overflow:auto}
-#releaseWindow p,#releaseWindow code{font-size:13px;line-height:1.55;display:block;white-space:pre-line;max-height:155px;overflow:auto;overflow-wrap:anywhere;margin:12px 0;color:inherit;user-select:text}
-#releaseWindow button{color:ButtonText;background:ButtonFace;padding:6px 11px;margin:4px 7px 4px 0;font-size:13px;border-radius:9px;cursor:pointer;border:1px solid GrayText}
-#releaseWindow::backdrop{background:#080a1f55}
+/* Snapshot navigation and the shared preferences pane. */
+.paging{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:11px 0;color:var(--secondary);font-size:13px;font-variant-numeric:tabular-nums}
+.paging button{padding:3px 9px;color:var(--ink)}
+.paging .flex{gap:5px}
+#snapHeading:focus{outline:none}
+.loading{text-align:center;color:var(--secondary)}
+#settingsDialog{
+ color:var(--ink);background:var(--canvas);border:1px solid var(--edge);
+ width:min(510px,95vw);max-height:94vh;border-radius:15px;
+ box-shadow:0 15px 48px #0003;padding:20px 22px;overflow:auto
+}
+#settingsDialog::backdrop{background:#10131d60}
+#settingsDialog h2{margin:17px 0 7px 3px;font-size:14px}
+#settingsDialog h3{font-weight:500;font-size:14px}
+#settingsDialog footer{display:flex;justify-content:flex-end;margin-top:15px}
+#settingsDialog footer button{min-width:84px}
+#settingsDialog select{width:auto;max-width:100%;min-width:min(162px,100%)}
+#settingsDialog p,#settingsDialog code,.failure{display:block;font-size:13px;color:var(--secondary);white-space:pre-line;overflow-wrap:anywhere;user-select:text;margin-top:5px}
+#settingsDialog code{color:var(--link);font:12px/1.4 ui-monospace,monospace}
+#settingsDialog #folderName{color:var(--ink);max-height:4.5em;overflow:auto}
+#settingsDialog .failure{color:var(--bad)}
+#settingsDialog #releaseStatus{max-height:10em;overflow:auto}
+#versionActions{margin-top:9px}
+.preferenceGroup{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+.folderSetting{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+#settingsPage #settingsDialog{width:100%;height:100%;max-height:none;border:0;box-shadow:none;padding-top:0}
+#settingsPage h1{position:absolute;clip-path:inset(50%)}
+@media(max-width:780px){
+ aside{flex-basis:166px;padding-inline:6px}
+ .brand{padding-inline:5px;font-size:14px}
+ .brand img{width:29px;height:29px}
+ #view{padding-inline:14px}
+ .item{flex-wrap:wrap}
+ .quick button{white-space:normal}
+ .summary{flex-wrap:wrap}
+ .stat{flex-wrap:wrap}
+ .toolbar select{max-width:100%}
+ .card-title,.baseRow,.capacity{flex-wrap:wrap}
+}
+@media(max-height:660px){
+ #settingsDialog{padding:14px 18px}
+ #settingsDialog h2{margin:10px 0 5px 3px}
+ #settingsDialog footer{margin-top:10px}
+ .preferenceGroup{padding:8px 11px}
+ .folderSetting{margin-top:7px;padding-top:7px}
+}

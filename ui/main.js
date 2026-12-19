@@ -16,6 +16,7 @@ const art=`<svg viewBox="0 0 90 84" class="driveArt" aria-hidden="true">
  <circle cx="72" cy="66.5" r="2.2" fill="#474f5b"/><circle cx="72" cy="66.5" r="1.3" fill="#82ffc9"/>
  <g transform="translate(45,37) scale(1,.85)"><circle r="17" fill="url(#badge)"/><path d="M-10 -5A11 11 0 1 1-9 7M-11 -11V-4H-4M0 -6V1L5 4" stroke="white" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
 </svg>`
+paths.settings='M4 6h4m4 0h8M4 12h9m4 0h3M4 18h2m4 0h10M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0'
 paths.toggle='M3 5h18v14H3zM9 5v14'
 paths.search='M18 18l4 4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0'
 paths.home='M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'
@@ -29,30 +30,41 @@ function translateShell(){
  document.title=$('brand').textContent=tr('app')
  $('brandSub').textContent=locale==='en'?'':'BACKUP MANAGER'
  $('workspace').textContent=tr('workspace')
- $('language').setAttribute('aria-label',tr('language'))
- $('systemLanguage').textContent=tr('system')
- $('language').value=preference
+ $('settingsButton').innerHTML=icon('settings')+tr('settings')
  $('toggle').innerHTML=icon('toggle',20)
  $('toggle').title=tr('toggleSidebar')
  $('toggle').setAttribute('aria-label',tr('toggleSidebar'))
  window.__TAURI__.core.invoke('set_language',{language:locale}).catch(console.warn)
 }
-function updateLanguage(selection){
- if(!supportedLanguages.includes(selection)||busy||waiting||!$('overlay').hidden){
-   $('language').value=preference
-   return
- }
- preference=selection
- locale=resolveLanguage(selection)
- $('toast').hidden=true
+function applyPreferences(prefs){
+ if(prefs)Object.assign(S,prefs)
+ const main=document.querySelector('main')
+ const scroll=main.scrollTop, sidebarScroll=$('sidebar').scrollTop
+ const expanded=[...main.querySelectorAll('.taskInfo')].map(el=>el.open)
+ const query=$('query'), selection=query&&[query.selectionStart,query.selectionEnd]
+ const focused=document.activeElement, focusId=focused?.id
+ const controls='#sidebar button,main button,main summary'
+ const index=[...document.querySelectorAll(controls)].indexOf(focused)
  translateShell()
- if(S.platform)render()
- else refresh().catch(loadFailure)
- try{localStorage.setItem(languageKey,selection)}catch{toast(tr('languageError'),true)}
+ if(!S.platform)return
+ render()
+ main.querySelectorAll('.taskInfo').forEach((el,i)=>el.open=Boolean(expanded[i]))
+ if(selection&&$('query'))$('query').setSelectionRange(...selection)
+ if(!focused?.isConnected){
+   const replacement=$(focusId)||document.querySelectorAll(controls)[index]
+   replacement?.focus({preventScroll:true})
+ }
+ main.scrollTop=scroll
+ $('sidebar').scrollTop=sidebarScroll
 }
-window.addEventListener('languagechange',()=>{
- if(preference==='system')updateLanguage(preference)
-})
+window.refreshPreferences=async()=>{
+ try{
+   const prefs=await api('preferences')
+   preference=preferredLanguage()
+   locale=resolveLanguage(preference)
+   applyPreferences(prefs)
+ }catch(ex){toast(tr('preferencesError')+' '+ex,true)}
+}
 const btn=(a,s,cls='',id='',i='')=>`<button data-do="${a}" data-id="${e(id)}" class="${cls}" ${a==='close'||a==='pick'?'aria-label="'+tr(a==='pick'?'browse':'close')+'"':''}>${i?icon(i,16):''}${s}</button>`
 paths.incoming=paths.sftp
 const ico=k=>`<span class="ico ${k}">${icon(k,20)}</span>`
@@ -98,8 +110,16 @@ function dialog(title,html,foot=''){
  o.querySelector('[role=dialog]').focus({preventScroll:true})
 }
 function wait(s,msg=tr('wait')){busy=true;dialog(s,`<div class="spinner"></div><p>${msg}</p>`)}
-async function refresh(p=page){S=await api("state");page=p;render()}
+let snapshotPage=1,snapshotData=null,snapshotQueue=Promise.resolve()
+async function refresh(p=page){
+ S=await api("state")
+ snapshotData=null
+ page=p
+ render()
+}
 function render(){
+ $('settingsButton').hidden=S.platform==='macOS'
+ if(page!=='history'){snapshotData=null;snapshotPage=1}
  types.win=windows()?tr('windowsFolder'):tr('localFolder')
  repoBase=[S.base,'Repositories',''].join(S.separator)
  plainBase=[S.base,'Plain',''].join(S.separator)
@@ -133,16 +153,16 @@ function home(){
  const percent=Math.round(used)
  return `<section class="hero">
   <div class="disk">${art}<div class="driveDetails">
-  <div class="baseRow"><h2>${tr('storageTitle')}</h2>${btn('base',tr('changeLocation'))}</div>
+  <div class="baseRow"><h2>${tr('storageTitle')}</h2></div>
   ${btn('folder','<span dir="auto">'+e(S.base)+'</span>'+icon('arrow',14),'pathLink','entry')}
   ${d?`<div class="progress" aria-hidden="true"><div style="width:${used}%"></div></div>
   <div class="capacity"><span>${tr('space',{free,total:size(d.total)})}</span><span>${tr('used',{percent})}</span></div>`:`<p class="offline">${free}</p>`}
   </div></div>
- <div class="summary">${[['jobs',tr('tasks'),S.tasks.length],['clock',tr('scheduled'),S.tasks.filter(j=>j.enabled&&j.period!=='manual').length],['checked',tr('lastSuccess'),S.tasks.filter(j=>last(j)?.status==='ok').length]].map(([i,l,v])=>`<div class="stat">${icon(i,17)}<span>${l}</span><b>${v}</b></div>`).join('')}</div></section>
+ <div class="summary">${[['jobs',tr('tasks'),S.tasks.length],['clock',tr('scheduled'),S.tasks.filter(j=>j.enabled&&j.period!=='manual').length],['checked',tr('lastSuccess'),S.logError?'—':S.tasks.filter(j=>last(j)?.status==='ok').length]].map(([i,l,v])=>`<div class="stat">${icon(i,17)}<span>${l}</span><b>${v}</b></div>`).join('')}</div></section>
  ${line(tr('quick'),windows()?btn('new',tr('exportWSL')+icon('next',14),'text','export'):btn('nav',tr('guide')+icon('next',14),'text','help'))}
  <div class="quick ${windows()?'':'unix'}">${[['win',tr('localHint')],['sftp',tr('sftpHint')],['wsl',tr('wslHint')],['compose',tr('dockerHint')]].filter(([k])=>windows()||k!=='wsl').map(([k,s])=>btn('new',`${ico(k)}<b>${types[k]}</b><small>${s}</small>${icon('next',15)}`,'',k)).join('')}</div>
  ${line(tr('recent'),btn('nav',tr('allTasks')+icon('next',14),'text','jobs'))}
- ${!recent.length?empty('history',tr('noTasks'),tr('noTasksHint')):`<div class="panel">${recent.map(j=>`<div class="item">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><span class="path">${e(join(j))}</span></div><small>${e(last(j)?.at||plan(j))}</small>${last(j)?tag(words[last(j).status],last(j).status):tag(tr('never'))}${j.kind==='incoming'?btn('see',tr('view'),'',j.id):btn('run',tr('backUp'),'',j.id,'run')}</div>`).join('')}</div>`}`
+ ${!recent.length?empty('history',tr('noTasks'),tr('noTasksHint')):`<div class="panel">${recent.map(j=>`<div class="item">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><span class="path">${e(join(j))}</span></div><small>${e(last(j)?.at||plan(j))}</small>${last(j)?tag(words[last(j).status],last(j).status):tag(tr(S.logError?'logUnavailable':'never'))}${j.kind==='incoming'?btn('see',tr('view'),'',j.id):btn('run',tr('backUp'),'',j.id,'run')}</div>`).join('')}</div>`}`
 }
 const queries={jobs:'',logs:''}
 function applySearch(){
@@ -156,27 +176,65 @@ function applySearch(){
  $('noMatch').hidden=!rows.length||visible>0
 }
 function tasks(){
- return S.tasks.length?'<div class="panel taskList">'+S.tasks.map(j=>`<div class="task"><div class="row">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><small>${types[j.kind]||tr('external')}　${j.plain?tr('plain'):tr('encrypted')}　${e(plan(j))}　${j.keep?tr('keep',{count:j.keep}):tr('keepAll')}</small></div>${last(j)?tag(words[last(j).status],last(j).status):tag(tr('never'))}</div>
+ return S.tasks.length?'<div class="panel taskList">'+S.tasks.map(j=>`<div class="task"><div class="row">${ico(j.kind)}<div class="name"><b>${e(j.name)}</b><small>${types[j.kind]||tr('external')}　${j.plain?tr('plain'):tr('encrypted')}　${e(plan(j))}　${j.keep?tr('keep',{count:j.keep}):tr('keepAll')}</small></div>${last(j)?tag(words[last(j).status],last(j).status):tag(tr(S.logError?'logUnavailable':'never'))}</div>
  <details class="taskInfo"><summary>${tr('showMore')}</summary><div class="details"><p><span>${tr('source')}</span>${e(join(j))}</p><p><span>${tr('repository')}</span>${e(j.repo)}</p></div></details>
  <div class="row"><div class="flex">${j.kind==='incoming'?btn('remove',tr('remove'),'',j.id):btn('edit',tr('edit'),'',j.id)}${btn('folder',j.plain?tr('folder'):tr('repository'),'',j.id)}${keyed(j)?btn('keycopy',tr('recoveryKey'),'',j.id):''}</div><div class="flex">${btn('see',tr('snapshots'),'text',j.id)}${j.kind==='incoming'?'':btn('run',tr('backupNow'),'primary',j.id,'run')}</div></div></div>`).join('')+'</div>':empty('jobs',tr('firstTask'),tr('firstTaskHint'),btn('new',tr('newTask'),'primary','win','plus'))
 }
+function snapshotRows(j,{rows,page,pages,total}){
+ if(!rows.length)return empty('history',tr('noSnapshots'),tr('noSnapshotsHint'))
+ const range=tr('snapshotRange',{page,pages,total})
+ const pager=(n,label,content)=>`<button data-do="snapPage" data-id="${n}" aria-label="${tr(label)}" title="${tr(label)}" ${n===page?'disabled':''}>${content||tr(label)}</button>`
+ const controls=pages>1?`<div class="paging">
+   <span role="status">${range}</span>
+   <div class="flex">
+    ${pager(1,'firstPage',icon('first',15))}
+    ${pager(Math.max(1,page-1),'previousPage')}
+    ${pager(Math.min(pages,page+1),'nextPage')}
+    ${pager(pages,'lastPage',icon('last',15))}
+   </div></div>`:''
+ const dates=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'medium',hour12:false})
+ const list=rows.map(s=>{
+   const short=s.short_id||s.id.slice(0,8)
+   const action=tr(j.plain?'openFolder':'restoreTo')
+   const date=new Date(s.time)
+   const label=Number.isFinite(date.valueOf())?dates.format(date):s.time
+   return `<div class="item">${ico('history')}<div class="name"><b>${e(label)}</b><small>${e(short)}　${fileCount(s.summary?.total_files_processed)}</small></div>
+   <small>${s.summary?.total_bytes_processed==null?'—':size(s.summary.total_bytes_processed)}</small>
+   <button data-do="${j.plain?'browse':'restore'}" data-id="${e(s.id)}" aria-label="${e(tr('snapshotAction',{action,snapshot:short}))}">${action}</button></div>`
+ }).join('')
+ return controls+`<div class="panel">${list}</div>`+controls
+}
+paths.first='M5 5v14M18 5l-7 7 7 7'
+paths.last='M19 5v14M6 5l7 7-7 7'
 function historyView(){
  if(!S.tasks.length)return empty('history',tr('noHistory'),tr('noHistoryHint'),btn('import',tr('reconnect')))
- if(!job(active))active=S.tasks[0].id
- const j=job(active)
- const seq=token
- setTimeout(async()=>{
- if(seq!==token)return
- try{
- const rows=await api('snapshots',{id:active})
- if(seq!==token)return
- $('snaps').innerHTML=rows.length?`<div class="panel">${rows.map(s=>`<div class="item">${ico('history')}<div class="name"><b>${e(new Date(s.time).toLocaleString(locale,{hour12:false}))}</b><small>${e(s.short_id)}　${fileCount(s.summary?.total_files_processed)}</small></div><small>${size(s.summary?.total_bytes_processed||0)}</small>${j.plain?btn('browse',tr('openFolder'),'',s.id):btn('restore',tr('restoreTo'),'',s.id)}</div>`).join('')}</div>`:empty('history',tr('noSnapshots'),tr('noSnapshotsHint'))
- }catch(ex){if(seq===token)$('snaps').innerHTML=empty('history',tr('snapshotError'),e(ex),btn('refresh',tr('retry')))}
- },0)
+ if(!job(active)){active=S.tasks[0].id;snapshotPage=1;snapshotData=null}
+ const j=job(active),seq=token
+ // Keep just the visible page when relabeling it. Serial requests avoid
+ // contending for the job lock if the selection changes while loading.
+ const cached=snapshotData?.id===active&&snapshotData.page===snapshotPage
+ if(!cached){
+   snapshotData=null
+   snapshotQueue=snapshotQueue.then(async()=>{
+     if(seq!==token)return
+     try{
+       const result=await api('snapshots',{id:j.id,page:snapshotPage})
+       if(seq!==token)return
+       snapshotPage=result.page
+       snapshotData={...result,id:j.id}
+       $('snaps').innerHTML=snapshotRows(j,result)
+     }catch(ex){
+       if(seq===token)$('snaps').innerHTML=empty('history',tr('snapshotError'),e(ex),btn('refresh',tr('retry')))
+     }
+   })
+ }
  return `<div class="toolbar"><select id="current">${options(Object.fromEntries(S.tasks.map(t=>[t.id,t.name])),active)}</select>${btn('check',j.plain?tr('verifyFiles'):tr('verifyRepo'),'',active)}${btn('folder',j.plain?tr('browseFolder'):tr('browseRepo'),'',active)}</div>
- <div class="hint">${e(j.repo)}<br>${j.plain?tr('copyRecovery'):tr('newFolder')}${j.kind==='export'?tr('exportRecovery'):''}</div>${line(tr('versions'))}<div id="snaps" role="status"><div class="spinner" aria-label="${tr('loading')}"></div></div>`
+ <div class="hint">${e(j.repo)}<br>${j.plain?tr('copyRecovery'):tr('newFolder')}${j.kind==='export'?tr('exportRecovery'):''}</div>
+ <div class="card-title"><h2 id="snapHeading" tabindex="-1">${tr('versions')}</h2></div>
+ <div id="snaps">${cached?snapshotRows(j,snapshotData):`<div class="loading" role="status"><div class="spinner"></div>${tr('loading')}</div>`}</div>`
 }
 function logview(){
+ if(S.logError)return empty('logs',tr('logsError'),e(S.logError),btn('refresh',tr('retry')))
  const logs=S.logs.filter(l=>!filter||l.status===filter)
  return `<div class="toolbar"><select id="filter">${options({'':tr('allResults'),...words},filter)}</select>${tag(tr('latest'))}</div>`+(logs.length?`<div class="panel">${logs.map(l=>`<div class="log"><div class="row"><b>${e(l.name)}　·　${e(locale==='en'?l.actionEn:l.action)}</b><div class="flex"><small>${e(l.at)}</small>${tag(words[l.status],l.status)}</div></div><p>${e(locale==='en'?l.detailEn:l.detail)}</p></div>`).join('')}</div>`:empty('logs',tr('noLogs'),tr('noLogsHint')))
 }
@@ -236,7 +294,6 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('change',ev=>{
  switch(ev.target.id){
- case 'language':updateLanguage(ev.target.value);break
  case 'storage':{
  const plain=val('storage')==='plain'
  $('plainNote').hidden=!plain
@@ -245,7 +302,7 @@ document.addEventListener('change',ev=>{
  $('repo').placeholder=defaultBase()+tr('nameHint')
  if($('repo').dataset.auto==='yes')$('name').dispatchEvent(new Event('input',{bubbles:true}))
  break}
- case 'current':active=val('current');render();break
+ case 'current':active=val('current');snapshotPage=1;render();$('current').focus();break
  case 'filter':filter=val('filter');render();break
  case 'period':$('time').disabled=$('enableRow').hidden=val('period')==='manual';break
  }
@@ -258,7 +315,7 @@ async function perform(op,x,title){
  try{
  const r=await api(op,x)
  busy=false;close()
- if(op==='reconnect')active=r
+ if(op==='reconnect'){active=r;snapshotPage=1}
  await refresh(op==='remove'?'jobs':op==='reconnect'?'history':page)
  if(op==='restore'||op==='check')dialog(tr('completed'),`<p>${e(r)}</p>`,btn('close',tr('done'),'primary'))
  else toast(op==='remove'?tr('removed'):op==='reconnect'?tr('reconnected'):r)
@@ -268,6 +325,7 @@ async function perform(op,x,title){
  }
 }
 document.addEventListener('keydown',ev=>{
+ if($('settingsDialog')?.open)return
  if($('overlay').hidden){
    if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='f'&&$('query')){
      ev.preventDefault()
@@ -304,10 +362,6 @@ document.addEventListener('click',async ev=>{
  case 'edit':edit(j.kind,j);break
  case 'close':close();break
  case 'folder':await api('open',{id});break
- case 'base':{
- const path=await api('pick')
- if(path){await api('setbase',{path});await refresh();toast(tr('defaultChanged'))}
- break}
  case 'pick':{
  const s=await api('pick',{file:id==='externalKey'||id==='identity'})
  if(s){$(id).value=s;$(id).dispatchEvent(new Event('input',{bubbles:true}))}
@@ -331,7 +385,8 @@ document.addEventListener('click',async ev=>{
  case 'remove':dialog(tr('removeTask'),`<p>${tr('removePrompt',{name:e(j.name)})}</p>`,cancel()+btn('delete',tr('confirmRemove'),'danger',id));break
  case 'delete':await perform('remove',{id},tr('removing'));break
  case 'keycopy':await perform('keycopy',{id},tr('checkingKey'));break
- case 'see':active=id;page='history';render();break
+ case 'see':active=id;snapshotPage=1;page='history';render();$('current').focus();break
+ case 'snapPage':snapshotPage=Number(id);render();document.querySelector('main').scrollTop=0;$('snapHeading').focus({preventScroll:true});break
  case 'run':dialog(tr('backupNow'),`<p><b>${e(j.name)}</b><br>${e(join(j))}<br>→ ${e(j.repo)}</p>${j.plain?`<div class="hint warn">${tr('plainConfirm')}</div>`:!keyed(j)?`<div class="hint">${tr('keyConfirm')}</div>`:''}${j.kind==='compose'?`<div class="hint warn">${tr('dockerConfirm')}</div>`:''}${j.kind==='export'?`<div class="hint warn">${tr('exportConfirm')}</div>`:''}${j.keep?`<div class="hint warn">${tr('prunePrompt',{count:j.keep})}</div>`:''}`,cancel()+btn('backup',tr('startBackup'),'primary',id));break
  case 'backup':await perform(a,{id},j.plain?tr('copying'):tr('encrypting'));break
  case 'check':await perform(a,{id},tr('verifying'));break
@@ -342,10 +397,10 @@ document.addEventListener('click',async ev=>{
  await perform('restore',{id:active,snapshot:lastSnap,target:val('target')},tr('restoring'));break
  case 'external':incomingDialog();break
  case 'incoming':{
- const r=await api('incoming',{name:val('externalName'),repo:val('externalRepo'),identity:val('externalKey')});active=r;close();await refresh('history');toast(tr('opened'));break}
+ const r=await api('incoming',{name:val('externalName'),repo:val('externalRepo'),identity:val('externalKey')});active=r;snapshotPage=1;close();await refresh('history');toast(tr('opened'));break}
  case 'import':dialog(tr('reconnect'),`<label>${tr('kitFolder')}</label>${picker('keyfolder','',tr('kitHint'))}<label>${tr('currentRepo')}</label>${picker('move','',tr('movedHint'))}${windows()?`<label>${tr('distroName')}</label>`+input('distribution','',tr('renamedHint')):''}<div class="hint">${tr('importHint')}</div>`,cancel()+btn('connect',tr('connect'),'primary'));break
  case 'connect':{
- const r=await api('reconnect',{folder:val('keyfolder'),repo:val('move'),distro:val('distribution')});active=r;close();await refresh('history');toast(tr('reconnected'));break}
+ const r=await api('reconnect',{folder:val('keyfolder'),repo:val('move'),distro:val('distribution')});active=r;snapshotPage=1;close();await refresh('history');toast(tr('reconnected'));break}
  }
  }catch(ex){toast(ex,true)}finally{
    waiting=false;b.disabled=false
@@ -355,49 +410,8 @@ document.addEventListener('click',async ev=>{
    }
  }
 })
-function loadFailure(ex){$('view').textContent=tr('loadError')+ex;toast(ex,true)}
+function loadFailure(ex){$('settingsButton').hidden=/Mac/.test(navigator.platform);$('view').textContent=tr('loadError')+ex;toast(ex,true)}
 translateShell()
 $('title').textContent=tr('overview')
 $('view').textContent=tr('loading')
 refresh().catch(loadFailure)
-
-;(()=>{
- if(!window.__TAURI__?.core?.invoke)return;
- const messages={
- label:['版本与更新','Version & updates'],current:['当前版本','Current version'],latest:['最新稳定版','Latest stable release'],check:['检查更新','Check for updates'],open:['下载并校验','Download & verify'],rollback:['回退上版','Restore previous'],close:['关闭','Close'],checking:['正在访问 GitHub…','Contacting GitHub…'],error:['无法检查或启动更新，请检查网络或访问发布页。','Unable to check or start the update. Check your connection or visit Releases.'],none:['已是最新版本','Up to date'],manual:['仅在点击检查时连接 GitHub。可复制下方地址查看完整安装包。','Only contacts GitHub on request. Copy the URL below for full packages.'],tip:['Windows 便携版只更换主程序，请先完成正在进行的任务。在新窗口中核对路径，退出本程序后输入 YES 确认。其他依赖变化请下载完整包。','The Windows portable updater replaces only the executable. Finish active tasks, check the path in the new window, quit the app and type YES. Use the full package for dependency changes.'],confirm:['继续打开版本管理窗口？','Open the version manager?'],started:['请在版本管理窗口继续。','Continue in the version manager window.']};
- const zh=()=>document.documentElement.lang.startsWith('zh');
- const vt=k=>messages[k][zh()?0:1];
- const make=(tag,txt)=>{let e=document.createElement(tag);e.textContent=txt||'';return e};
- const btn=(key,f)=>{let e=make('button',vt(key));e.type='button';e.onclick=f;return e};
- const invoke=window.__TAURI__.core.invoke;
- const entry=btn('label',open);
- entry.id='versionButton';
- const foot=document.querySelector('aside footer, aside .bottom');
- if(!foot)return;
- foot.append(entry);
- new MutationObserver(()=>entry.textContent=vt('label')).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
- async function open(){
- const dlg=make('dialog');dlg.id='releaseWindow';dlg.setAttribute('aria-label',vt('label'));
- const text=make('p',vt('manual')),result=make('p'),actions=make('div'),close=btn('close',()=>dlg.close());
- result.setAttribute('role','status');dlg.append(make('h2',vt('label')),text,result,actions,close);document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
- try{
- const meta=await invoke('release_info',{check:false});
- const url=make('code','https://github.com/'+meta.repo+'/releases');
- text.before(make('p',vt('current')+'  '+meta.version));text.after(url);
- async function run(rollback,version){
- if(!confirm(vt('confirm')+'\n'+vt('tip')))return;
- try{await invoke('release_task',{rollback,zh:zh(),version});result.textContent=vt('started');actions.replaceChildren()}catch{result.textContent=vt('error')}
- }
- const check=btn('check',async()=>{
- result.textContent=vt('checking');check.disabled=true;
- try{
- let v=await invoke('release_info',{check:true});
- result.textContent=(v.newer?vt('latest'):vt('none'))+'  '+v.latest+(meta.windows&&v.bytes?' · '+(v.bytes/1048576).toFixed(1)+' MiB':'')+'\n'+v.notes;
- if(v.newer&&meta.windows&&v.bytes){actions.prepend(btn('open',()=>run(false,v.latest)));check.remove()}
- }catch{result.textContent=vt('error')}finally{check.disabled=false}
- });
- actions.append(check);
- if(meta.windows){result.before(make('p',vt('tip')));actions.append(btn('rollback',()=>run(true,'')))}
- }catch{result.textContent=vt('error')}
- }
-})();

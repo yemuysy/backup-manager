@@ -14,8 +14,14 @@ fn action(op: &str, x: Value) -> R<Value> {
             validate_remote(&j)?;
             return Ok(json!(transfer(&j, "probe", "")?));
         }
+        "preferences" => {
+            let base = platform::base();
+            return Ok(json!({"base":txt(&base),"disk":platform::disk(&base)}));
+        }
         "state" => {
             let v = jobs()?;
+            let logs = history::logs(&data().join("history.jsonl"));
+            let log_error = logs.as_ref().err().map(err);
             let base = platform::base();
             let k = data().join("Keys");
             let keyed: Vec<_> = v
@@ -24,7 +30,7 @@ fn action(op: &str, x: Value) -> R<Value> {
                 .map(|j| j.id.clone())
                 .collect();
             return Ok(
-                json!({"tasks":v,"logs":logs(),"disk":platform::disk(&base),"base":txt(&base),"separator":std::path::MAIN_SEPARATOR.to_string(),"platform":platform::NAME,"home":txt(&platform::home()),"desktop":txt(&desk()?),"distros":distros(false),"running":distros(true),"data":txt(&data()),"keydir":txt(&k),"keys":keyed,"engine":platform::helper("restic").is_file()&&platform::helper("backup-transfer").is_file()}),
+                json!({"tasks":v,"logs":logs.unwrap_or_default(),"logError":log_error,"disk":platform::disk(&base),"base":txt(&base),"separator":std::path::MAIN_SEPARATOR.to_string(),"platform":platform::NAME,"home":txt(&platform::home()),"desktop":txt(&desk()?),"distros":distros(false),"running":distros(true),"data":txt(&data()),"keydir":txt(&k),"keys":keyed,"engine":platform::helper("restic").is_file()&&platform::helper("backup-transfer").is_file()}),
             );
         }
         "pick" => {
@@ -96,7 +102,29 @@ fn action(op: &str, x: Value) -> R<Value> {
     run(job, op, &x)
 }
 #[tauri::command]
+fn settings_event(window: tauri::WebviewWindow, close: bool) -> R<()> {
+    use tauri::Manager;
+    if window.label() != "settings" {
+        return Err("不支持的操作".into());
+    }
+    if close {
+        return window.close().map_err(err);
+    }
+    if let Some(main) = window.get_webview_window("main") {
+        main.eval("window.refreshPreferences?.()").map_err(err)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn set_language(window: tauri::WebviewWindow, language: String) -> R<()> {
+    #[cfg(target_os = "macos")]
+    {
+        settings::localize(&window, language == "zh-CN").map_err(err)?;
+        if window.label() == "settings" {
+            return Ok(());
+        }
+    }
     window
         .set_title(if language == "zh-CN" {
             "备份管理器"
@@ -244,6 +272,11 @@ fn main() {
         std::process::exit(if r.is_ok() { 0 } else { 1 })
     }
     let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.setup(|app| {
+        settings::install(app)?;
+        Ok(())
+    });
     #[cfg(feature = "qa")]
     let builder = if args.get(1).map(String::as_str) == Some("--ui-test") {
         builder.on_page_load(|v, p| {
@@ -255,8 +288,18 @@ fn main() {
         builder
     };
     builder
-        .invoke_handler(tauri::generate_handler![versions::release_info,versions::release_task,invoke_task, set_language])
+        .invoke_handler(tauri::generate_handler![versions::release_info,versions::release_task,invoke_task, set_language, settings_event])
         .on_window_event(|w, event| {
+            if w.label() != "main" {
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                use tauri::Manager;
+                if let Some(settings) = w.get_webview_window("settings") {
+                    let _ = settings.close();
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if ACTIVE.load(std::sync::atomic::Ordering::SeqCst) > 0 {
                     use tauri::Manager;

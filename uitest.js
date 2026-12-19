@@ -3,12 +3,18 @@
  const click=async selector=>{document.querySelector(selector).click();await sleep(80)}
  try{
  for(let n=0;n<100&&!document.querySelector('.hero');n++)await sleep(100)
+ await click('#settingsButton')
  const language=document.querySelector('#language')
  const original=language.value
  const change=async code=>{
+   if(!document.querySelector('#settingsDialog').open)await click('#settingsButton')
+   if(!document.querySelector('#settingsDialog').open)throw Error('Cannot open Settings')
    language.value=code
    language.dispatchEvent(new Event('change',{bubbles:true}))
    await sleep(90)
+   const pane=document.querySelector('#settingsDialog')
+   if(!document.querySelector('#checkRelease').textContent || pane.scrollWidth>pane.clientWidth+1)throw Error('Settings layout')
+   await click('#dismissSettings')
  }
  report.languages=[]
  for(const [code,heading,label] of [['en','Overview','New task'],['zh-CN','概览','新建任务']]){

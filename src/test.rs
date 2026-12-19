@@ -33,14 +33,14 @@ fn lan_smoke() -> R<()> {
         action("backup", arg.clone())?;
         action("backup", arg.clone())?;
         let rows = action("snapshots", arg.clone())?;
-        if rows.as_array().unwrap().len() != 2 {
+        if rows["rows"].as_array().unwrap().len() != 2 {
             return Err(format!("snapshot count {n}"));
         }
         action("check", arg.clone())?;
         if !j.plain {
             let result = action(
                 "restore",
-                json!({"id":id,"target":txt(&d.join("out")),"snapshot":rows[0]["id"]}),
+                json!({"id":id,"target":txt(&d.join("out")),"snapshot":rows["rows"][0]["id"]}),
             )?;
             let folder = result.as_str().unwrap().split('：').last().unwrap();
             if fs::read_to_string(Path::new(folder).join("files/目录/hello.txt")).map_err(err)?
@@ -65,7 +65,7 @@ fn lan_smoke() -> R<()> {
             action("check", incoming.clone())?;
             action(
                 "restore",
-                json!({"id":imported,"snapshot":rows[0]["id"],"target":txt(&d.join("imported"))}),
+                json!({"id":imported,"snapshot":rows["rows"][0]["id"],"target":txt(&d.join("imported"))}),
             )?;
             action("remove", incoming)?;
         }
@@ -120,11 +120,11 @@ fn smoke() -> R<()> {
         entry(&format!("start {typ} {id}"));
         entry(&action("backup", arg.clone())?.to_string());
         let snaps = action("snapshots", arg.clone())?;
-        let sn = snaps[0]["id"].as_str().ok_or("snapshot failed")?;
+        let sn = snaps["rows"][0]["id"].as_str().ok_or("snapshot failed")?;
         if typ == "win" {
             fs::write(src.join("文件 a.txt"), "v2——modified").map_err(err)?;
             entry(&action("backup", arg.clone())?.to_string());
-            if action("snapshots", arg.clone())?.as_array().unwrap().len() != 2 {
+            if action("snapshots", arg.clone())?["rows"].as_array().unwrap().len() != 2 {
                 return Err("no 2nd snapshot".into());
             }
             let k = key(&j);
@@ -179,7 +179,7 @@ fn smoke() -> R<()> {
         if typ == "win" {
             let id2 = action("reconnect", json!({"folder":txt(&desk()?.join(&id))}))?;
             if id2 != id
-                || action("snapshots", json!({"id":id}))?
+                || action("snapshots", json!({"id":id}))?["rows"]
                     .as_array()
                     .unwrap()
                     .len()
@@ -210,6 +210,17 @@ fn smoke_language(english: bool) -> R<()> {
     if action("check", json!({"id":"missing"})).unwrap_err() != expected_error {
         return Err("incorrect error language".into());
     }
+    {
+        let _held = lock()?;
+        let expected = if english {
+            "Another operation is running. Try again later."
+        } else {
+            "已有操作正在运行，稍后重试"
+        };
+        if action("snapshots", json!({"id":"missing"})).unwrap_err() != expected {
+            return Err("snapshot read bypassed the task lock".into());
+        }
+    }
     let base = root().join("fixture").join(rid());
     let source = base.join("中文 Files");
     fs::create_dir_all(&source).map_err(err)?;
@@ -234,11 +245,11 @@ fn smoke_language(english: bool) -> R<()> {
         let arg = json!({"id":saved["id"]});
         action("backup", arg.clone())?;
         let rows = action("snapshots", arg.clone())?;
-        let first = rows[0]["id"].as_str().ok_or("no initial snapshot")?;
+        let first = rows["rows"][0]["id"].as_str().ok_or("no initial snapshot")?;
         fs::write(&file, "second change").map_err(err)?;
         action("backup", arg.clone())?;
         action("check", arg.clone())?;
-        if action("snapshots", arg.clone())?.as_array().unwrap().len() != 2 {
+        if action("snapshots", arg.clone())?["rows"].as_array().unwrap().len() != 2 {
             return Err("snapshot count".into());
         }
         let path = if plain {
@@ -269,7 +280,7 @@ fn smoke_language(english: bool) -> R<()> {
         if !plain {
             let folder = desk()?.join(saved["id"].as_str().unwrap());
             action("reconnect", json!({"folder":txt(&folder)}))?;
-            if action("snapshots", arg.clone())?.as_array().unwrap().len() != 2 {
+            if action("snapshots", arg.clone())?["rows"].as_array().unwrap().len() != 2 {
                 return Err("reconnect".into());
             }
             action("remove", arg)?;

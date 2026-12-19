@@ -85,8 +85,8 @@ fn incoming(x: &Value) -> R<Value> {
             return Err("此仓库已接入".into());
         }
     }
-    let rows = snapshots(&j)?;
-    if rows.as_array().is_none_or(|a| a.is_empty()) {
+    let rows = snapshots(&j, 1)?;
+    if rows["rows"].as_array().is_none_or(|a| a.is_empty()) {
         return Err("校验失败或仓库没有快照".into());
     }
     let id = j.id.clone();

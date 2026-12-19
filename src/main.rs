@@ -1,6 +1,9 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod history;
 mod messages;
 mod platform;
+#[cfg(target_os = "macos")]
+mod settings;
 mod versions;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Local;
@@ -172,15 +175,6 @@ fn log(j: &Job, action: &str, status: &str, detail: &str) {
     {
         let _ = writeln!(f, "{l}");
     }
-}
-fn logs() -> Vec<Value> {
-    fs::read_to_string(data().join("history.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .rev()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .take(300)
-        .collect()
 }
 fn linuxpath(s: &str) -> R<()> {
     if !s.starts_with('/')
@@ -516,17 +510,15 @@ fn init(j: &Job) -> R<()> {
     fs::write(data().join(format!("{}.ready", j.id)), b"ok").map_err(err)?;
     Ok(())
 }
-fn snapshots(j: &Job) -> R<Value> {
-    if j.plain {
-        return serde_json::from_str(&transfer(j, "list", "")?).map_err(err);
-    }
-    if !Path::new(&j.repo).join("config").is_file() {
-        return Ok(json!([]));
-    }
-    let s = restic(j, "list", &strs(&["snapshots", "--json"]), "--")?;
-    let mut v: Vec<Value> = serde_json::from_str(&s).map_err(err)?;
-    v.sort_by(|a, b| b["time"].as_str().cmp(&a["time"].as_str()));
-    Ok(json!(v))
+fn snapshots(j: &Job, page: u64) -> R<Value> {
+    let input = if j.plain {
+        transfer(j, "list", "")?
+    } else if !Path::new(&j.repo).join("config").is_file() {
+        "[]".to_owned()
+    } else {
+        restic(j, "list", &strs(&["snapshots", "--json"]), "--")?
+    };
+    history::page(&input, j.plain, page).map_err(err)
 }
 fn backup(j: &Job) -> R<String> {
     paths(j)?;
@@ -641,7 +633,7 @@ fn run(j: &Job, op: &str, x: &Value) -> R<Value> {
         return Err(msg.into());
     }
     if op == "snapshots" {
-        return snapshots(j);
+        return snapshots(j, x["page"].as_u64().unwrap_or(1));
     }
     let res = (|| -> R<String> {
         match op {

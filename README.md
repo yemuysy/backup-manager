@@ -22,15 +22,21 @@ App interface shown with sample data.
 
 Version 0.3 brings the full desktop application to Windows, macOS and Linux. The interface supports English and Simplified Chinese. The Rust desktop application uses Tauri 2 and a bundled local interface. It runs without a browser tab or a web server.
 
-## Language and storage
+## Settings and storage
 
-On first launch, **System default** selects Simplified Chinese for Chinese locales and English for other locales. Use the globe menu at the bottom of the sidebar to select **English**, **简体中文**, or return to **System default**. Changes apply immediately and are remembered on this device. The app preserves task names, paths and recovery filenames. External tools and OS dialogs may use their own language.
+![General preferences and manual updates](docs/screenshots/en/settings.png)
 
-Select **Change location** on Overview to set a default folder for new tasks. On Windows the initial suggestion is `E:\BackupManager` when E is available. Otherwise the app suggests `BackupManager` under your home directory, as it does on macOS and Linux. Changing this preference leaves existing repositories in place.
+On Windows and Linux, open **Settings…** at the bottom of the sidebar or press **Ctrl+,**. On macOS, use the app menu or **⌘,**. In **General**, choose **English**, **简体中文** or **System default**. The default uses Simplified Chinese for Chinese locales and English elsewhere. Changes apply immediately and are remembered on this device. The app preserves task names, paths and recovery filenames. External tools and OS dialogs may use their own language.
+
+Select **Change location** in Settings to set a default folder for new tasks. On Windows the initial suggestion is `E:\BackupManager` when E is available. Otherwise the app suggests `BackupManager` under your home directory, as it does on macOS and Linux. Changing this preference leaves existing repositories in place.
 
 ## Navigate the desktop app
 
 Use the sidebar button next to the page title to show or hide navigation. In **Backup tasks** and **Activity**, use Ctrl+F on Windows or Linux, or Command+F on macOS. Search matches names and paths in the task list and visible activity text in the log. Expand **Task details** to see the source and repository. The app follows system appearance and reduced motion settings. Press Esc to close an idle dialog.
+
+**Activity** searches the latest 300 readable events. The viewer skips malformed records and lines over 1 MiB, leaving the log file intact. **Snapshots** shows up to 100 entries per page, newest first. Use the first, previous, next and last page controls above or below the list. Each page reads a fresh list from the backup tool. If another computer changes the repository, refresh and check the date and ID before restoring.
+
+Schedules, task destinations, retention and restore targets stay with their tasks. Changes to language and the default folder apply immediately. If saving fails, check permissions and retry. Closing the app leaves existing system schedules in place and starts no background listener.
 
 ## Choose a download
 
@@ -47,7 +53,7 @@ Linux packages are built on Ubuntu 24.04 and require GTK 3, WebKitGTK 4.1 and xd
 
 ## Make a backup you can recover
 
-1. Put a disposable text file in a test folder. On the home screen choose **Change location** to select an existing backup folder on another drive. Keep it separate from the source and application.
+1. Put a disposable text file in a test folder. In Settings, choose **Change location** to select an existing backup folder on another drive. Keep it separate from the source and application.
 2. Create a local folder task, choose encrypted storage, leave retention at **0** and save it as a manual task. Click **Back up now**.
 3. Copy the entire task folder from **Desktop → 备份恢复密钥** to secure offline storage. **恢复密码.txt contains the plaintext password.** Check whether your Desktop syncs to the cloud. Never keep your only key with the repository.
 4. Change the file and back it up again. In **Snapshots**, verify the repository, restore the earlier snapshot to a separate directory, and compare the file with the original. Only then enable a schedule.
@@ -80,7 +86,9 @@ The packaging command downloads and verifies Restic 0.20.0, exercises backup and
 
 ```text
 src/
-  main.rs          Task validation, snapshots, retention and restore
+  main.rs          Task validation, retention and restore
+  history.rs       Activity tail reads and snapshot pagination
+  settings.rs      Native macOS settings menu and window
   app.rs           Desktop commands and scheduled entry point
   keys.rs          Recovery kits and repository reconnection
   network.rs       Transfer helper integration
@@ -99,7 +107,7 @@ The desktop and sender share a Cargo workspace. No Go toolchain is required. [Re
 
 ## Updates and recovery
 
-Open **Version & updates** in the sidebar to check stable releases on demand. The Windows x64 portable updater checks the archive against the SHA-256 digest published by GitHub. The digest is not a code signature. Finish active tasks, close the app, check the destination and type YES to replace the executable. Extract a full release separately when dependencies change.
+Open **Settings… → Version & updates** to check stable releases on demand. The Windows x64 portable updater checks the archive against the SHA-256 digest published by GitHub. The digest is not a code signature. Finish active tasks, close the app, check the destination and type YES to replace the executable. Extract a full release separately when dependencies change.
 
 The previous executable is kept under Versions. Select Restore previous in the version dialog. If startup fails, exit all instances, save the current executable separately and copy the desired version back under its original filename. Rollback covers the main binary only. User files and settings are separate. No rollback exists on a fresh install.
 

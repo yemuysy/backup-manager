@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const source = fs.readFileSync('ui/i18n.js','utf8')
-const main = fs.readFileSync('ui/main.js','utf8')
+const main = ['main','settings'].map(name=>fs.readFileSync('ui/'+name+'.js','utf8')).join('\n')
 
 function load(language, saved) {
   return vm.runInNewContext(source + '\n;({locale, preference, messages, tr, fileCount})', {
@@ -28,7 +28,7 @@ assert.equal(zh.fileCount(8),'8 个文件')
 const sample = '任务{count} $& Photos'
 assert.ok(en.tr('removePrompt', {name:sample}).includes(sample))
 assert.ok(zh.tr('removePrompt', {name:sample}).includes(sample))
-for (const [, key] of main.matchAll(/tr\('(\w+)'/g)) {
+for (const [, key] of main.matchAll(/(?:tr\('|data-msg=")(\w+)/g)) {
   assert.ok(en.messages[key], 'Missing key ' + key)
 }
 const fields = text => (text.match(/\{\w+\}/g)||[]).sort()
